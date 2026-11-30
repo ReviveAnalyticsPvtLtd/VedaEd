@@ -112,6 +112,8 @@ export function useSetupWizardStep3() {
   const countryCodeRef = useRef("");
   const postalLookupRef = useRef(null);
   const applyPostalResultRef = useRef(null);
+  const pendingPostalLookupRef = useRef(null);
+  const postalFillRef = useRef(null);
   const skipAutoSave = useRef(true);
   const [phoneDial, setPhoneDial] = useState("");
   const [phoneNational, setPhoneNational] = useState("");
@@ -242,30 +244,36 @@ export function useSetupWizardStep3() {
   );
 
   const buildPayload = useCallback(
-    ({ advancing = false, draft = false } = {}) => ({
-      draft,
-      schoolName: form.schoolName.trim(),
-      schoolCode: form.schoolCode.trim(),
-      establishedYear: String(form.establishedYear || "").trim(),
-      website: String(form.website || "").trim(),
-      schoolLogo: form.schoolLogo,
-      logoFrameShape: form.logoFrameShape,
-      primaryThemeColor: form.primaryThemeColor,
-      address: form.address.trim(),
-      country: form.country.trim(),
-      state: String(form.state || "").trim(),
-      city: String(form.city || "").trim(),
-      postalCode: String(form.postalCode || "").trim(),
-      timezone: form.timezone.trim(),
-      currency: form.currency.trim(),
-      officialEmail: String(form.officialEmail || "").trim(),
-      phoneNumber: formatFullPhone(phoneDial, phoneNational).trim(),
-      supportEmail: String(form.supportEmail || "").trim(),
-      emergencyContact: String(form.emergencyContact || "").trim(),
-      currentStep: advancing ? STEP_4_NUMBER : STEP_3_NUMBER,
-      progressPercentage: STEP_3_PROGRESS,
-      completedSteps: advancing ? [1, 2, 3] : [1, 2],
-    }),
+    ({ advancing = false, draft = false } = {}) => {
+      const filled = postalFillRef.current;
+      const postalCode = String(form.postalCode || "").trim();
+      const useFilled = filled && filled.resolved && filled.postalCode === postalCode;
+
+      return {
+        draft,
+        schoolName: form.schoolName.trim(),
+        schoolCode: form.schoolCode.trim(),
+        establishedYear: String(form.establishedYear || "").trim(),
+        website: String(form.website || "").trim(),
+        schoolLogo: form.schoolLogo,
+        logoFrameShape: form.logoFrameShape,
+        primaryThemeColor: form.primaryThemeColor,
+        address: form.address.trim(),
+        country: form.country.trim(),
+        state: String((useFilled ? filled.state : form.state) || "").trim(),
+        city: String((useFilled ? filled.city : form.city) || "").trim(),
+        postalCode,
+        timezone: form.timezone.trim(),
+        currency: form.currency.trim(),
+        officialEmail: String(form.officialEmail || "").trim(),
+        phoneNumber: formatFullPhone(phoneDial, phoneNational).trim(),
+        supportEmail: String(form.supportEmail || "").trim(),
+        emergencyContact: String(form.emergencyContact || "").trim(),
+        currentStep: advancing ? STEP_4_NUMBER : STEP_3_NUMBER,
+        progressPercentage: STEP_3_PROGRESS,
+        completedSteps: advancing ? [1, 2, 3] : [1, 2],
+      };
+    },
     [form, phoneDial, phoneNational]
   );
 
@@ -348,6 +356,8 @@ export function useSetupWizardStep3() {
 
   const handleCountryChange = useCallback(
     (isoCode) => {
+      countryCodeRef.current = isoCode || "";
+      postalFillRef.current = null;
       if (!isoCode) {
         setForm((prev) => ({
           ...prev,
@@ -412,20 +422,52 @@ export function useSetupWizardStep3() {
     async (postal, iso) => {
       const lookup = postalLookupRef.current;
       const applyResult = applyPostalResultRef.current;
-      if (!lookup || !applyResult || !iso || !postal) return;
+      if (!lookup || !applyResult || !iso || !postal) return null;
 
-      const raw = await lookup(postal);
-      if (!raw) return;
+      const request = {
+        postalCode: postal,
+        resolved: false,
+        state: "",
+        city: "",
+      };
+      postalFillRef.current = request;
 
-      const resolved = applyResult(raw);
-      if (!resolved) return;
+      const fail = () => {
+        if (postalFillRef.current === request) postalFillRef.current = null;
+        return null;
+      };
 
-      setForm((prev) => ({
-        ...prev,
-        state: resolved.state || prev.state,
-        city: resolved.city || prev.city,
-      }));
-      scheduleAutoSave();
+      try {
+        const raw = await lookup(postal);
+        if (!raw) return fail();
+
+        if (
+          postalFillRef.current !== request ||
+          countryCodeRef.current !== iso
+        ) {
+          return null;
+        }
+
+        const resolved = applyResult(raw);
+        if (!resolved) return fail();
+
+        postalFillRef.current = {
+          postalCode: postal,
+          resolved: true,
+          state: resolved.state || "",
+          city: resolved.city || "",
+        };
+
+        setForm((prev) => ({
+          ...prev,
+          state: resolved.state || prev.state,
+          city: resolved.city || prev.city,
+        }));
+        scheduleAutoSave();
+        return resolved;
+      } catch {
+        return fail();
+      }
     },
     [scheduleAutoSave]
   );
@@ -436,6 +478,7 @@ export function useSetupWizardStep3() {
       const maxLen = iso === "IN" ? 6 : 10;
       const postal = digitsOnly(value, maxLen);
       updateField("postalCode", postal);
+      postalFillRef.current = null;
 
       if (postalLookupTimer.current) clearTimeout(postalLookupTimer.current);
       if (!iso || !postal) return;
@@ -444,7 +487,16 @@ export function useSetupWizardStep3() {
       if (postal.length < minLen) return;
 
       postalLookupTimer.current = setTimeout(() => {
-        runPostalLookup(postal, iso);
+        const task = runPostalLookup(postal, iso);
+        pendingPostalLookupRef.current = task;
+
+        task
+          .finally(() => {
+            if (pendingPostalLookupRef.current === task) {
+              pendingPostalLookupRef.current = null;
+            }
+          })
+          .catch(() => {});
       }, POSTAL_LOOKUP_DEBOUNCE_MS);
     },
     [updateField, runPostalLookup]
@@ -534,22 +586,56 @@ export function useSetupWizardStep3() {
     scheduleAutoSave();
   }, [revokePreviewUrl, scheduleAutoSave]);
 
+  const flushPostalLookup = useCallback(async () => {
+    const running = pendingPostalLookupRef.current;
+    if (running) {
+      try {
+        await running;
+      } finally {
+        if (pendingPostalLookupRef.current === running) {
+          pendingPostalLookupRef.current = null;
+        }
+      }
+    }
+
+    if (postalLookupTimer.current) {
+      clearTimeout(postalLookupTimer.current);
+      postalLookupTimer.current = null;
+
+      const postal = String(form.postalCode || "").trim();
+      const iso = countryCodeRef.current;
+      if (!postal || !iso) return;
+
+      const task = runPostalLookup(postal, iso);
+      pendingPostalLookupRef.current = task;
+      try {
+        await task;
+      } finally {
+        if (pendingPostalLookupRef.current === task) {
+          pendingPostalLookupRef.current = null;
+        }
+      }
+    }
+  }, [form.postalCode, runPostalLookup]);
+
   const handleSaveContinue = useCallback(async () => {
+    await flushPostalLookup();
     const ok = await persistStep({ advancing: true });
     if (ok) navigate(SETUP_ROUTES.step(4));
-  }, [persistStep, navigate]);
+  }, [flushPostalLookup, persistStep, navigate]);
 
   const handleBack = useCallback(() => {
     navigate(SETUP_ROUTES.step(2));
   }, [navigate]);
 
   const handleSaveExit = useCallback(async () => {
+    await flushPostalLookup();
     const ok = await persistStep({ advancing: false, draft: true });
     if (ok) {
       setToast("Draft saved. You can continue setup later.");
       navigate(SETUP_ROUTES.START);
     }
-  }, [persistStep, navigate]);
+  }, [flushPostalLookup, persistStep, navigate]);
 
   useEffect(
     () => () => {
