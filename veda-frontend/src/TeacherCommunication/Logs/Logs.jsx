@@ -20,7 +20,12 @@ export default function Logs() {
   return (
     <div className="p-0 m-0 min-h-screen">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold">Logs</h2>
+        <div>
+          <h2 className="text-2xl font-bold">Logs</h2>
+          <p className="text-sm text-gray-500">
+            Audit sent and scheduled notices with verified sender attribution, target audience, delivery channel, and timestamp.
+          </p>
+        </div>
         <HelpInfo
           title="Teacher Logs Help"
           description={`Page Description: Review all messages or notices you’ve sent. Switch between live history and scheduled batches for future sends.

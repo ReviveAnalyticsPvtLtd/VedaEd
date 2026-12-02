@@ -15,18 +15,32 @@ export default function AllLogs() {
       const response = await CommunicationAPI.getNotices();
 
       if (response.success) {
-        // Transform notices data to match logs format
-        const transformedLogs = response.data.map((notice) => ({
-          id: notice._id,
-          title: notice.title,
-          sender: notice.authorModel === "Staff" ? "Admin" : notice.authorModel,
-          className:
-            notice.targetAudience === "students"
-              ? "All Classes"
-              : notice.targetAudience,
-          channels: ["In-app"], // Default channel since we're using in-app notices
-          sentAt: notice.createdAt || notice.publishDate,
-        }));
+        // Transform notices data to match logs format using authentic sender attribution
+        const transformedLogs = response.data.map((notice) => {
+          const senderRole =
+            notice.senderRole ||
+            notice.author?.personalInfo?.role ||
+            (notice.authorModel === "Staff" ? "Staff" : notice.authorModel) ||
+            "Admin";
+          const senderName =
+            notice.senderName ||
+            notice.author?.personalInfo?.name ||
+            notice.author?.name ||
+            "";
+          return {
+            id: notice._id,
+            title: notice.title,
+            senderName,
+            senderRole,
+            sender: senderName ? `${senderName} (${senderRole})` : senderRole,
+            className:
+              notice.targetAudience === "students"
+                ? "All Classes"
+                : notice.targetAudience,
+            channels: ["In-app"],
+            sentAt: notice.createdAt || notice.publishDate,
+          };
+        });
 
         setLogs(transformedLogs);
       } else {
@@ -69,7 +83,7 @@ export default function AllLogs() {
   <thead className="bg-gray-100">
     <tr>
       <th className="p-2 border">Title</th>
-      <th className="p-2 border">Sended By</th>
+      <th className="p-2 border">Sent By</th>
       <th className="p-2 border">Class</th>
       <th className="p-2 border">Channels</th>
       <th className="p-2 border">Sent At</th>
@@ -89,14 +103,12 @@ export default function AllLogs() {
         <td className="p-2 border">
           <span
             className={`inline-block px-2 py-1 text-xs font-semibold rounded-full ${
-              log.sender === "Teacher"
+              log.senderRole === "Teacher"
                 ? "bg-green-100 text-green-800"
                 : "bg-blue-100 text-blue-800"
             }`}
           >
-            {log.sender === "Teacher"
-              ? "Class Teacher"
-              : log.sender}
+            {log.sender}
           </span>
         </td>
 

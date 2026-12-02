@@ -1,6 +1,7 @@
 import config from "../config";
 import { clearAuthStorage, getAuthRole, getAuthToken } from "./authStorage";
 
+<<<<<<< HEAD
 export {
   getAuthToken,
   getRefreshToken,
@@ -11,6 +12,43 @@ export {
   getAuthUserId,
   setAuthSession as saveAuthSession,
 } from "./authStorage";
+=======
+/**
+ * Persists auth session consistently with the main Login page.
+ */
+export function saveAuthSession({
+  token,
+  refreshToken,
+  role,
+  permissions,
+  platformPermissions,
+  schoolEntitlements,
+  user,
+}) {
+  localStorage.setItem("token", token);
+  localStorage.setItem("role", role);
+  localStorage.setItem("permissions", JSON.stringify(permissions || []));
+  localStorage.setItem("user", JSON.stringify(user));
+
+  if (refreshToken) {
+    localStorage.setItem("refreshToken", refreshToken);
+  }
+
+  if (role === "admin" && platformPermissions) {
+    localStorage.setItem("platformPermissions", JSON.stringify(platformPermissions));
+  } else {
+    localStorage.removeItem("platformPermissions");
+  }
+
+  if (schoolEntitlements && typeof schoolEntitlements === "object") {
+    localStorage.setItem("schoolEntitlements", JSON.stringify(schoolEntitlements));
+  } else {
+    localStorage.removeItem("schoolEntitlements");
+  }
+
+  window.dispatchEvent(new Event("auth-session-updated"));
+}
+>>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
 
 export async function clearAuthSession() {
   const token = getAuthToken();
@@ -27,7 +65,47 @@ export async function clearAuthSession() {
       // Best-effort logout notification
     }
   }
+<<<<<<< HEAD
   clearAuthStorage();
+=======
+  localStorage.removeItem("token");
+  localStorage.removeItem("refreshToken");
+  localStorage.removeItem("role");
+  localStorage.removeItem("permissions");
+  localStorage.removeItem("platformPermissions");
+  localStorage.removeItem("schoolEntitlements");
+  localStorage.removeItem("user");
+  window.dispatchEvent(new Event("auth-session-updated"));
+}
+
+export function getAuthToken() {
+  return localStorage.getItem("token");
+}
+
+export function getRefreshToken() {
+  return localStorage.getItem("refreshToken");
+}
+
+export function isTokenExpired(token) {
+  if (!token || typeof token !== "string") return true;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return true;
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join("")
+    );
+    const payload = JSON.parse(jsonPayload);
+    if (!payload.exp) return false;
+    return payload.exp * 1000 <= Date.now() + 5000;
+  } catch (_) {
+    return true;
+  }
+>>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
 }
 
 export function navigateAfterRoleLogin(role, navigate) {

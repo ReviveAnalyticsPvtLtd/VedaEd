@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import { FiX } from "react-icons/fi";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../services/apiClient";
+import { useAccess } from "../access/useAccess";
 
 import { FiPlus, FiUpload, FiSearch, FiTrash2, FiEdit } from "react-icons/fi";
 import HelpInfo from "../components/HelpInfo";
@@ -28,6 +29,10 @@ export default function Staff() {
   const staffPerPage = 10;
   const [showOptions, setShowOptions] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const { can } = useAccess();
+  const canCreateStaff = can("create", "sis") || can("create", "hr");
+  const canEditStaff = can("edit", "sis") || can("edit", "hr");
+  const canDeleteStaff = can("delete", "sis") || can("delete", "hr");
   const [successMsg, setSuccessMsg] = useState("");
   const dropdownRef = useRef(null);
   const [selectedStaff, setSelectedStaff] = useState(null);
@@ -719,52 +724,56 @@ Sections:
                       <FiDownload className="text-sm" />
                       Export Excel
                     </button>
-                    <button
-                      onClick={() => {
-                        setShowBulkActions(false);
-                        handleBulkDelete();
-                      }}
-                      className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
-                    >
-                      <FiTrash2 className="text-sm" />
-                      Delete
-                    </button>
+                    {canDeleteStaff && (
+                      <button
+                        onClick={() => {
+                          setShowBulkActions(false);
+                          handleBulkDelete();
+                        }}
+                        className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
+                      >
+                        <FiTrash2 className="text-sm" />
+                        Delete
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             </div>
 
             {/* Add Staff */}
-            <div className="ml-auto relative" ref={dropdownRef}>
-              <button
-                onClick={() => setShowOptions(!showOptions)}
-                className="bg-blue-600 text-white px-4 py-2 rounded-md flex items-center gap-1"
-              >
-                <FiPlus /> Add Staff
-              </button>
-              {showOptions && (
-                <div className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-20 text-sm">
-                  <button
-                    onClick={() => {
-                      setShowForm(true);
-                      setShowOptions(false);
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100"
-                  >
-                    <FiPlus className="inline-block mr-2" /> Add Manually
-                  </button>
-                  <label className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer">
-                    <FiUpload className="inline-block mr-2" /> Import Excel
-                    <input
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      onChange={handleImport}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
+            {canCreateStaff && (
+              <div className="ml-auto relative" ref={dropdownRef}>
+                <button
+                  onClick={() => setShowOptions(!showOptions)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-md flex items-center gap-1"
+                >
+                  <FiPlus /> Add Staff
+                </button>
+                {showOptions && (
+                  <div className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-20 text-sm">
+                    <button
+                      onClick={() => {
+                        setShowForm(true);
+                        setShowOptions(false);
+                      }}
+                      className="block w-full text-left px-4 py-2 hover:bg-gray-100"
+                    >
+                      <FiPlus className="inline-block mr-2" /> Add Manually
+                    </button>
+                    <label className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer">
+                      <FiUpload className="inline-block mr-2" /> Import Excel
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleImport}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
 
@@ -839,12 +848,14 @@ Sections:
                       >
                         <FiSearch />
                       </button>
-                      <button
-                        className="text-red-500 ml-2"
-                        onClick={() => handleDelete(s._id)}
-                      >
-                        <FiTrash2 />
-                      </button>
+                      {canDeleteStaff && (
+                        <button
+                          className="text-red-500 ml-2"
+                          onClick={() => handleDelete(s._id)}
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -986,21 +997,25 @@ Sections:
                     </td>
 
                     <td className="p-2 border">
-                      <button
-                        className="text-blue-500"
-                        onClick={() => {
-                          setEditingPassword(s);
-                          setShowPasswordModal(true);
-                        }}
-                      >
-                        <FiEdit />
-                      </button>
-                      <button
-                        className="text-red-500 ml-2"
-                        onClick={() => handleDelete(s._id)}
-                      >
-                        <FiTrash2 />
-                      </button>
+                      {canEditStaff && (
+                        <button
+                          className="text-blue-500"
+                          onClick={() => {
+                            setEditingPassword(s);
+                            setShowPasswordModal(true);
+                          }}
+                        >
+                          <FiEdit />
+                        </button>
+                      )}
+                      {canDeleteStaff && (
+                        <button
+                          className="text-red-500 ml-2"
+                          onClick={() => handleDelete(s._id)}
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import * as calendarAPI from "../services/calendarAPI";
 import api from "../services/apiClient";
 import { FiEdit2, FiTrash2 } from "react-icons/fi";
+import { useAccess } from "../access/useAccess";
 
 /* Sentinel stored in form.classes to mean "every class in the school". */
 const ALL_CLASSES = "All";
@@ -35,6 +36,10 @@ const getColor = (type) => {
 };
 
 const EventSetup = () => {
+  const { can } = useAccess();
+  const canCreateEvent = can("create", "calendar");
+  const canEditEvent = can("edit", "calendar");
+  const canDeleteEvent = can("delete", "calendar");
   const [modalOpen, setModalOpen] = useState(false);
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -325,17 +330,19 @@ const EventSetup = () => {
       <div className="bg-white p-4 rounded-lg">
 
         {/* HEADER */}
-        <div className="flex justify-between mb-6">
-          <button
-            onClick={() => {
-              resetForm();
-              setModalOpen(true);
-            }}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-          >
-            + Create Event
-          </button>
-        </div>
+        {canCreateEvent && (
+          <div className="flex justify-between mb-6">
+            <button
+              onClick={() => {
+                resetForm();
+                setModalOpen(true);
+              }}
+              className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+            >
+              + Create Event
+            </button>
+          </div>
+        )}
 
         {/* TABLE */}
         {loading ? (
@@ -401,42 +408,46 @@ const EventSetup = () => {
                       <div className="flex items-center justify-center gap-2">
 
                         {/* EDIT */}
-                        <button
-                          onClick={() => {
-                            setForm({
-                              ...e,
-                              classes:
-                                e.classes || [],
-                              visibility:
-                                e.visibility || [],
-                              startTime:
-                                e.startTime || "",
-                              endTime:
-                                e.endTime || "",
-                              venue:
-                                e.venue || "",
-                              description:
-                                e.description || "",
-                            });
+                        {canEditEvent && (
+                          <button
+                            onClick={() => {
+                              setForm({
+                                ...e,
+                                classes:
+                                  e.classes || [],
+                                visibility:
+                                  e.visibility || [],
+                                startTime:
+                                  e.startTime || "",
+                                endTime:
+                                  e.endTime || "",
+                                venue:
+                                  e.venue || "",
+                                description:
+                                  e.description || "",
+                              });
 
-                            setModalOpen(true);
-                          }}
-                          title="Edit"
-                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
-                        >
-                          <FiEdit2 size={16} />
-                        </button>
+                              setModalOpen(true);
+                            }}
+                            title="Edit"
+                            className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          >
+                            <FiEdit2 size={16} />
+                          </button>
+                        )}
 
                         {/* DELETE */}
-                        <button
-                          onClick={() =>
-                            handleDelete(e._id)
-                          }
-                          title="Delete"
-                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
-                        >
-                          <FiTrash2 size={16} />
-                        </button>
+                        {canDeleteEvent && (
+                          <button
+                            onClick={() =>
+                              handleDelete(e._id)
+                            }
+                            title="Delete"
+                            className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          >
+                            <FiTrash2 size={16} />
+                          </button>
+                        )}
 
                       </div>
                     </td>

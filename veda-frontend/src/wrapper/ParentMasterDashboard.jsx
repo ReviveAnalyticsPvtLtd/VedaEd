@@ -2,6 +2,7 @@ import { getAuthToken, getStoredUser } from "../utils/authStorage";
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import config from "../config";
+import { useAccess } from "../access/useAccess";
 import {
   FiUsers,
   FiDollarSign,
@@ -39,6 +40,10 @@ const defaultStats = {
 };
 
 export default function ParentMasterDashboard() {
+  const { canViewModule } = useAccess();
+  const canCommunication = canViewModule("communication");
+  const canCalendar = canViewModule("calendar");
+  const canFees = canViewModule("fees");
   const [stats, setStats] = useState(defaultStats);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -168,44 +173,54 @@ export default function ParentMasterDashboard() {
           <List title="PTA Status" meta={stats.upcomingPTA || "No upcoming PTM"} />
         </Card>
 
-        <Card title="Fees Status">
-          <List title="Collected Fees" meta={`₹${(stats.totalFees || 0).toLocaleString()}`} />
-          <List title="Pending" meta={`₹${(stats.pendingFees || 0).toLocaleString()}`} />
-        </Card>
+        {canFees && (
+          <Card title="Fees Status">
+            <List title="Collected Fees" meta={`₹${(stats.totalFees || 0).toLocaleString()}`} />
+            <List title="Pending" meta={`₹${(stats.pendingFees || 0).toLocaleString()}`} />
+          </Card>
+        )}
 
-        <Card title="Recent Complaints">
-          {complaints.length > 0 ? (
-            complaints.slice(0, 3).map((c) => (
-              <List key={c.id || c.subject} title={c.subject} meta={`${c.status} · ${formatDate(c.date) || "—"}`} />
-            ))
-          ) : (
-            <List title="No complaints" meta="No complaints raised from this account" />
-          )}
-        </Card>
+        {canCommunication && (
+          <Card title="Recent Complaints">
+            {complaints.length > 0 ? (
+              complaints.slice(0, 3).map((c) => (
+                <List key={c.id || c.subject} title={c.subject} meta={`${c.status} · ${formatDate(c.date) || "—"}`} />
+              ))
+            ) : (
+              <List title="No complaints" meta="No complaints raised from this account" />
+            )}
+          </Card>
+        )}
       </div>
 
       {/* EVENTS + NOTICES */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card title="Upcoming Events">
-          {upcomingEvents.length > 0 ? (
-            upcomingEvents.map((e) => (
-              <List key={e.id || e.title} title={e.title} meta={`${e.type || "Event"} · ${formatDate(e.date)}`} />
-            ))
-          ) : (
-            <List title="No upcoming events" meta="No events scheduled for parents" />
+      {(canCalendar || canCommunication) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {canCalendar && (
+            <Card title="Upcoming Events">
+              {upcomingEvents.length > 0 ? (
+                upcomingEvents.map((e) => (
+                  <List key={e.id || e.title} title={e.title} meta={`${e.type || "Event"} · ${formatDate(e.date)}`} />
+                ))
+              ) : (
+                <List title="No upcoming events" meta="No events scheduled for parents" />
+              )}
+            </Card>
           )}
-        </Card>
 
-        <Card title="School Notices">
-          {notices.length > 0 ? (
-            notices.map((n) => (
-              <List key={n.id || n.title} title={n.title} meta={`${n.category || "Notice"} · ${formatDate(n.date) || "—"}`} />
-            ))
-          ) : (
-            <List title="No notices" meta="No published notices right now" />
+          {canCommunication && (
+            <Card title="School Notices">
+              {notices.length > 0 ? (
+                notices.map((n) => (
+                  <List key={n.id || n.title} title={n.title} meta={`${n.category || "Notice"} · ${formatDate(n.date) || "—"}`} />
+                ))
+              ) : (
+                <List title="No notices" meta="No published notices right now" />
+              )}
+            </Card>
           )}
-        </Card>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

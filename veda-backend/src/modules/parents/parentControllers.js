@@ -6,6 +6,11 @@ const fs = require("fs");
 const Student = require("../student/studentModels");
 const AdmissionApplication = require("../admission/admissionApplicationModel");
 const User = require("../../models/User");
+const {
+  normalizeEmail,
+  emailCaseInsensitiveRegex,
+  findExistingUserForEmail,
+} = require("../../utils/emailUtils");
 const Attendance = require("../attendence/attendenceSchema");
 const Gradebook = require("../gradebook/gradebookModel");
 const Assignment = require("../assignment/assignment");
@@ -409,17 +414,38 @@ exports.createParents = async (req, res) => {
   }
 
   try {
-    if (!email || !name || !phone || !password) {
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail || !name || !phone || !password) {
       return res.status(400).json({
         success: false,
         message: "Required fields missing",
       });
     }
 
+    const existingUser = await findExistingUserForEmail(User, normalizedEmail);
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: "This email is already registered to another user account.",
+      });
+    }
+    const existingParent = await Parent.findOne({
+      schoolId,
+      email: emailCaseInsensitiveRegex(normalizedEmail),
+    })
+      .select("_id")
+      .lean();
+    if (existingParent) {
+      return res.status(409).json({
+        success: false,
+        message: "A parent with this email already exists in this school.",
+      });
+    }
+
     // Creating parent (without linkedStudentId — only real children will be stored)
     const parent = await Parent.create({
       name,
-      email,
+      email: normalizedEmail,
       phone,
       parentId: finalParentId,
       password,
@@ -430,24 +456,58 @@ exports.createParents = async (req, res) => {
     });
 
     // If linkedStudentId provided → find matching students and link them
+    let linkedStudentObjectIds = [];
     if (linkedStudentId.length > 0) {
       console.log("Looking for students with IDs:", linkedStudentId);
       const students = await findStudentsByIdentifiers(linkedStudentId, schoolId);
       console.log("Found students:", students);
 
       if (students.length > 0) {
+        linkedStudentObjectIds = students.map(s => s._id);
         await Student.updateMany(
-          { _id: { $in: students.map(s => s._id) }, schoolId },
+          { _id: { $in: linkedStudentObjectIds }, schoolId },
           { $set: { parent: parent._id } }
         );
 
-        parent.children.push(...students.map(s => s._id));
+        parent.children.push(...linkedStudentObjectIds);
         await parent.save();
         console.log("Linked students to parent:", parent.children);
       } else {
         console.log("No students found with provided stdIds:", linkedStudentId);
       }
     }
+
+    // Create User record for auth atomically before reporting success
+    const roleDoc = await require('../../models/Role').findOne({ name: 'parent' });
+    if (roleDoc) {
+      try {
+        await User.create({
+          name: name,
+          email: normalizedEmail || finalParentId,
+          password: password, // bcrypt hashing is handled by User model pre-save hook
+          roleId: roleDoc._id,
+          refId: parent._id,
+          schoolId,
+          status: 'active'
+        });
+      } catch (authErr) {
+        await Parent.findByIdAndDelete(parent._id).catch(() => {});
+        if (linkedStudentObjectIds.length > 0) {
+          await Student.updateMany(
+            { _id: { $in: linkedStudentObjectIds }, schoolId, parent: parent._id },
+            { $unset: { parent: "" } }
+          ).catch(() => {});
+        }
+        if (authErr?.code === 11000) {
+          return res.status(409).json({
+            success: false,
+            message: "This email is already registered to another user account.",
+          });
+        }
+        throw authErr;
+      }
+    }
+
     // Fetch parent with populated children
     const newParent = await Parent.findOne({ _id: parent._id, schoolId }).populate("children", 'personalInfo.stdId');
     console.log("Populated newParent:", JSON.stringify(newParent, null, 2));
@@ -475,25 +535,6 @@ exports.createParents = async (req, res) => {
       message: "Parent created successfully",
       parent: data
     });
-
-    // Create User record for auth
-    try {
-      const roleDoc = await require('../../models/Role').findOne({ name: 'parent' });
-      if (roleDoc) {
-        await require('../../models/User').create({
-          name: name,
-          email: email || finalParentId,
-          password: password, // bcrypt hashing is handled by User model pre-save hook
-          roleId: roleDoc._id,
-          refId: parent._id,
-          schoolId,
-          status: 'active'
-        });
-        console.log("Auth User created for parent");
-      }
-    } catch (err) {
-      console.error("Auth User creation failed for parent:", err.message);
-    }
 
   } catch (error) {
     console.log("Error creating parent:", error.message);
@@ -874,6 +915,36 @@ exports.updateParent = async (req, res) => {
     // A client-supplied schoolId must never move a parent between schools.
     delete updateData.schoolId;
 
+    const normalizedUpdatedEmail = updateData.email !== undefined ? normalizeEmail(updateData.email) : undefined;
+    const existingAuthUser = await User.findOne({ refId: id });
+    if (normalizedUpdatedEmail) {
+      const emailConflict = await findExistingUserForEmail(
+        User,
+        normalizedUpdatedEmail,
+        existingAuthUser?._id
+      );
+      if (emailConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This email is already registered to another user account.",
+        });
+      }
+      const sameSchoolConflict = await Parent.findOne({
+        schoolId,
+        _id: { $ne: id },
+        email: emailCaseInsensitiveRegex(normalizedUpdatedEmail),
+      })
+        .select("_id")
+        .lean();
+      if (sameSchoolConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "Another parent in this school already uses this email.",
+        });
+      }
+      updateData.email = normalizedUpdatedEmail;
+    }
+
     const updatedParent = await Parent.findOneAndUpdate(parentQuery, updateData, {
       new: true,
       runValidators: true,
@@ -920,10 +991,10 @@ exports.updateParent = async (req, res) => {
 
     // Sync Auth User
     try {
-      const user = await require('../../models/User').findOne({ refId: id });
+      const user = existingAuthUser || await User.findOne({ refId: id });
       if (user) {
         user.name = updateData.name || user.name;
-        user.email = updateData.email || user.email;
+        user.email = normalizedUpdatedEmail || user.email;
         if (updateData.password) {
           user.password = req.body.password;
         }
@@ -1890,7 +1961,9 @@ exports.importParents = async (req, res) => {
 
     for (const pData of parentsData) {
       const name = getVal(pData, ["name", "Name", "Parent Name", "Guardian Name", "Full Name", "Father Name", "Mother Name"]);
-      const email = getVal(pData, ["email", "Email", "Email ID", "Email Address", "Contact Email"]);
+      const email = normalizeEmail(
+        getVal(pData, ["email", "Email", "Email ID", "Email Address", "Contact Email"])
+      );
       const phone = getVal(pData, ["phone", "Phone", "Mobile", "Mobile Number", "Contact", "Phone Number", "Contact Number"]);
       const studentIdStr = getVal(pData, [
         "linkedStudentId",
@@ -1950,8 +2023,8 @@ exports.importParents = async (req, res) => {
       });
     }
 
-    // Step 2: Bulk pre-fetch all students and existing parents in 2 parallel queries
-    const [matchingStudents, existingParents] = await Promise.all([
+    // Step 2: Bulk pre-fetch all students and existing parents & auth users in parallel queries
+    const [matchingStudents, existingParents, existingUsers] = await Promise.all([
       allIdentifiersSet.size > 0
         ? findStudentsByIdentifiers(Array.from(allIdentifiersSet), schoolId)
         : Promise.resolve([]),
@@ -1961,8 +2034,19 @@ exports.importParents = async (req, res) => {
           { phone: { $in: Array.from(allPhonesSet) } },
           ...(allEmailsSet.size > 0 ? [{ email: { $in: Array.from(allEmailsSet) } }] : [])
         ]
-      })
+      }),
+      allEmailsSet.size > 0
+        ? User.find({
+            email: { $in: Array.from(allEmailsSet).map((e) => emailCaseInsensitiveRegex(e)) },
+          })
+            .select("email")
+            .lean()
+        : Promise.resolve([]),
     ]);
+
+    const takenUserEmails = new Set(
+      (existingUsers || []).map((u) => normalizeEmail(u.email)).filter(Boolean)
+    );
 
     const studentLookup = new Map();
     for (const s of matchingStudents) {
@@ -1999,6 +2083,14 @@ exports.importParents = async (req, res) => {
 
       const existing = existingParentMap.get(`phone:${row.phone}`) ||
         (row.email ? existingParentMap.get(`email:${row.email.toLowerCase()}`) : null);
+
+      if (!existing && row.email && takenUserEmails.has(row.email.toLowerCase())) {
+        results.errors.push({
+          name: row.name,
+          reason: `Email "${row.email}" is already registered to another user account`,
+        });
+        continue;
+      }
 
       if (existing) {
         // If existing parent already has children linked, skip as true duplicate

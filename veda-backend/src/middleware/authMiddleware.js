@@ -80,6 +80,8 @@ const authMiddleware = async (req, res, next) => {
           message: "Your admin account is not authorized. Contact your administrator.",
         });
       }
+      req.user.platformPermissions = platformAdmin.permissions || [];
+      req.user.platformAdminId = platformAdmin._id;
     }
 
     next();

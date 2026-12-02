@@ -18,6 +18,12 @@ export default function PermissionMatrix({
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-gray-100">
         <h3 className="text-base font-semibold text-indigo-900">{title}</h3>
+        <p className="text-xs text-gray-500 mt-1">
+          Controls module-level record and operational actions: <strong>View</strong> (view pages, lists &amp; exports),{" "}
+          <strong>Create</strong> (add or import records), <strong>Edit</strong> (update details, status &amp; assignments),{" "}
+          and <strong>Delete</strong> (remove records). <strong>Students</strong> governs student/parent record actions, while{" "}
+          <strong>SIS</strong> governs classes, timetables, staff &amp; attendance.
+        </p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

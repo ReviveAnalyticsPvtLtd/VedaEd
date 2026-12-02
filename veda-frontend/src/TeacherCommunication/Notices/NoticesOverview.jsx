@@ -2,9 +2,9 @@ import React, { useState, useEffect } from "react";
 import { FiMail, FiCalendar, FiUser, FiDownload, FiSend } from "react-icons/fi";
 import CommunicationAPI from "../communicationAPI";
 
-const TEACHER_ID = "6a99120596f5dd52a7cbf930";
-
 export default function NoticesOverview() {
+  const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const currentActorId = String(storedUser?.refId || storedUser?._id || "");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterRole, setFilterRole] = useState("all");
   const [filterStatus, setFilterStatus] = useState("all");
@@ -18,23 +18,43 @@ export default function NoticesOverview() {
         const res = await CommunicationAPI.getNotices({ limit: 100 });
         if (!active) return;
         const data = res?.data || [];
-        const mapped = data.map((n) => ({
-          id: n._id,
-          title: n.title,
-          message: n.content,
-          sender: n.authorName || "Unknown",
-          sentDate: n.createdAt,
-          publishDate: n.publishDate || n.createdAt,
-          roles: n.tags || n.targetRoles || [],
-          channels: n.targetChannels || ["In-app"],
-          attachment: n.attachment?.filename || null,
-          isRead: n.viewedBy?.some(
-            (v) => v?.userId === TEACHER_ID || v?.clerkId === TEACHER_ID
-          ) || false,
-          priority: n.priority || "medium",
-          status: n.status,
-          type: n.authorId === TEACHER_ID ? "sent" : "received",
-        }));
+        const mapped = data.map((n) => {
+          const authorRefId = String(n.author?._id || n.author || "");
+          const senderRole =
+            n.senderRole ||
+            n.author?.personalInfo?.role ||
+            (n.authorModel === "Staff" ? "Staff" : n.authorModel) ||
+            "Admin";
+          const senderName =
+            n.senderName ||
+            n.author?.personalInfo?.name ||
+            n.author?.name ||
+            "";
+          return {
+            id: n._id,
+            title: n.title,
+            message: n.content,
+            sender: senderName ? `${senderName} (${senderRole})` : senderRole,
+            sentDate: n.createdAt,
+            publishDate: n.publishDate || n.createdAt,
+            roles: n.tags || n.targetRoles || [],
+            channels: n.targetChannels || ["In-app"],
+            attachment: n.attachment?.filename || null,
+            isRead:
+              n.views?.some(
+                (v) =>
+                  String(v?.user || v?.userId || "") === currentActorId
+              ) || false,
+            priority: n.priority || "medium",
+            status: n.status,
+            type:
+              currentActorId &&
+              (authorRefId === currentActorId ||
+                String(storedUser?._id || "") === authorRefId)
+                ? "sent"
+                : "received",
+          };
+        });
         setNotices(mapped);
       } catch (error) {
         console.error("Notices load failed:", error);

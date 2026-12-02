@@ -113,7 +113,11 @@ export default function TeacherComplaints() {
       // 3. Fetch My Complaints and Logs (if user is loaded)
       if (currentUser?.id) {
         try {
-          const myComplaintsRes = await complaintAPI.getUserComplaints(currentUser.id, currentUser.model);
+          const myComplaintsRes = await complaintAPI.getUserComplaints(
+            currentUser.id,
+            currentUser.model,
+            { limit: 100 }
+          );
           if (myComplaintsRes?.success) {
             setMyComplaints(myComplaintsRes.data || []);
           }
@@ -122,7 +126,10 @@ export default function TeacherComplaints() {
         }
 
         try {
-          const logsRes = await complaintAPI.getComplaints({ targetUser: currentUser.id });
+          const logsRes = await complaintAPI.getComplaints({
+            inbox: "true",
+            limit: 100,
+          });
           if (logsRes?.success) {
             setLogs(logsRes.data || []);
           }
@@ -380,10 +387,15 @@ export default function TeacherComplaints() {
     <div className="p-0 m-0 min-h-screen">
       {/* Header */}
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold">Complaints</h2>
+        <div>
+          <h2 className="text-2xl font-bold">Complaints</h2>
+          <p className="text-sm text-gray-500">
+            Raise complaints to Parents or Admin, track your submitted complaints, and review student or assigned complaints in Complaint Logs.
+          </p>
+        </div>
         <HelpInfo
           title="Teacher Complaints Help"
-          description="Raise complaints, manage your complaints, and view complaint logs. You can send complaints to Parents and Admin. Reply and update complaint statuses."
+          description="Raise Complaint sends a concern to Parents or Admin. My Complaints tracks complaints you raised. Complaint Logs is your inbox for student complaints addressed to you or assigned by Admin (Pending → Reviewed → Resolved)."
         />
       </div>
 
@@ -407,8 +419,8 @@ export default function TeacherComplaints() {
             {t === "raise"
               ? "Raise Complaint"
               : t === "my"
-              ? "My Complaints"
-              : "Complaint Logs"}
+              ? `My Complaints (${myComplaints.length})`
+              : `Complaint Logs (${logs.length})`}
           </button>
         ))}
       </div>
@@ -879,7 +891,18 @@ Student Section *
             >
               <h4 className="font-semibold text-lg">{log.subject}</h4>
               <p className=" text-gray-600 mt-1">
-                Raised By: <span className="font-medium">{log.complainantModel}</span> | Status:{" "}
+                Raised By:{" "}
+                <span className="font-medium">
+                  {log.isAnonymous
+                    ? "Anonymous"
+                    : log.complainant?.personalInfo?.name ||
+                      log.complainant?.personalInfo?.fullName ||
+                      log.complainant?.name ||
+                      log.complainantModel ||
+                      "Student"}
+                  {log.complainantModel ? ` (${log.complainantModel})` : ""}
+                </span>{" "}
+                | Status:{" "}
                 <span
                   className={`inline-block px-2 py-0.5 rounded-full font-semibold ${
                     log.status === "Pending" || log.status === "submitted"
@@ -940,20 +963,34 @@ Student Section *
                 <p className="text-xs text-gray-600 font-semibold">{selected.complainantModel}</p>
               </div>
 
-              {selected.responses?.map((m, idx) => (
-                <div
-                  key={m._id || idx}
-                  className={`p-4 rounded-lg ${
-                    m.responder === currentUser.id ? "bg-blue-100 text-blue-900 self-end border-r-4 border-blue-300" : "bg-gray-100 text-gray-900 border-l-4 border-gray-300"
-                  }`}
-                >
-                  <p className="mb-1">{m.response}</p>
-                  <p className="text-xs text-gray-500">{new Date(m.responseDate).toLocaleString()}</p>
-                  <p className="text-xs text-gray-600 font-semibold">
-                    {m.responder === currentUser.id ? "You" : m.responderModel}
-                  </p>
-                </div>
-              ))}
+              {selected.responses?.map((m, idx) => {
+                const isSelf =
+                  String(m.responder?._id || m.responder || "") ===
+                  String(currentUser?.id || "");
+                const responderName =
+                  m.responder?.personalInfo?.name ||
+                  m.responder?.personalInfo?.fullName ||
+                  m.responder?.name ||
+                  m.responderModel;
+                return (
+                  <div
+                    key={m._id || idx}
+                    className={`p-4 rounded-lg ${
+                      isSelf
+                        ? "bg-blue-100 text-blue-900 self-end border-r-4 border-blue-300"
+                        : "bg-gray-100 text-gray-900 border-l-4 border-gray-300"
+                    }`}
+                  >
+                    <p className="mb-1">{m.response}</p>
+                    <p className="text-xs text-gray-500">
+                      {new Date(m.responseDate).toLocaleString()}
+                    </p>
+                    <p className="text-xs text-gray-600 font-semibold">
+                      {isSelf ? "You" : responderName}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
 
             <textarea

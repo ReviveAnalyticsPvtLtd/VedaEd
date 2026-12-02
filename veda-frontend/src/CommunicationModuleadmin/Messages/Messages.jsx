@@ -41,7 +41,12 @@ export default function Messages() {
   return (
     <div className="p-0">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-2xl font-bold">Messages</h2>
+        <div>
+          <h2 className="text-2xl font-bold">Messages</h2>
+          <p className="text-sm text-gray-500">
+            Send direct 1-on-1, class, or role-group messages and reuse saved templates. For school-wide announcements, use Notices.
+          </p>
+        </div>
 
         <HelpInfo
           title="Admin Messages Help"

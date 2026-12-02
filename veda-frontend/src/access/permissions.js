@@ -10,9 +10,12 @@ import { authStorage } from "../utils/authStorage";
 // Mapping of module names/aliases to canonical keys
 export const MODULE_KEY_MAP = {
   "admin sis": "sis",
+  "student sis": "sis",
+  "teacher sis": "sis",
+  "child overview": "sis",
   "sis": "sis",
-  "students": "sis",
-  "student": "sis",
+  "students": "students",
+  "student": "students",
   "staff": "sis",
   "parents": "sis",
   "attendance": "sis",
@@ -29,12 +32,15 @@ export const MODULE_KEY_MAP = {
   "admin fees": "fees",
   "fees": "fees",
   "cashier": "fees",
+  "exams": "exams",
+  "gradebook": "gradebook",
   "hr module": "hr",
   "hr": "hr",
-  "receptionist": "receptionist",
+  "receptionist": "admission",
   "admission": "admission",
   "transport module": "transport",
   "transport": "transport",
+  "fleet manager": "transport",
   "fleet": "transport",
   "integrations": "integrations",
   "app marketplace": "integrations",
@@ -69,17 +75,33 @@ export function getStoredPermissions() {
   return authStorage.getStoredPermissions();
 }
 
+export function getStoredSchoolEntitlements() {
+  try {
+    const raw = localStorage.getItem("schoolEntitlements");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+const isModuleEntitledForSchool = (canonicalKey, schoolEntitlements) => {
+  const ent = schoolEntitlements ?? getStoredSchoolEntitlements();
+  if (!ent || typeof ent !== "object") return false;
+  if (canonicalKey === "sis" || canonicalKey === "students") {
+    return ent.sis === true || ent.students === true;
+  }
+  return ent[canonicalKey] === true;
+};
+
 /**
  * Checks if the user has permission to VIEW an entire module.
  *
- * Rules:
- * - SuperAdmin: Granted view access to platform modules and operational school modules.
- * - Admin: STRICTLY evaluated against platformPermissions. If platformPermissions are
- *   missing or the module's `view` flag is false, access is DENIED.
- * - Specialized roles (hr, admission, receptionist, transport): Granted access if their role
- *   corresponds to that operational domain or has explicit view permissions.
+ * Effective Access = School Module Entitlement AND Role-Level Permission.
  */
-export function checkModuleViewAccess({ role, platformPermissions, permissions }, moduleName) {
+export function checkModuleViewAccess(
+  { role, platformPermissions, permissions, schoolEntitlements },
+  moduleName
+) {
   const normRole = String(role || "").toLowerCase();
   const canonicalKey = normalizeModuleKey(moduleName);
 
@@ -90,28 +112,46 @@ export function checkModuleViewAccess({ role, platformPermissions, permissions }
 
   // SuperAdmin has view access to all institutional modules and platform modules
   if (normRole === "superadmin") {
-    // Receptionist is front-office desk workflow for school staff, but Superadmin can oversee if needed.
     return true;
+  }
+
+  // School-level entitlement gate applies to EVERY school role (admin, teacher, student, parent, staff, etc.)
+  if (!isModuleEntitledForSchool(canonicalKey, schoolEntitlements)) {
+    return false;
   }
 
   // School Admin: MUST have explicit view permission in platformPermissions
   if (normRole === "admin") {
     const rows = platformPermissions || getStoredPlatformPermissions();
     if (!rows || !Array.isArray(rows) || rows.length === 0) {
-      // Missing permission data is NEVER treated as unrestricted access
       return false;
+    }
+
+    if (canonicalKey === "sis") {
+      const sisRow = rows.find((p) => normalizeModuleKey(p.module) === "sis");
+      const studentsRow = rows.find((p) => normalizeModuleKey(p.module) === "students");
+      return sisRow?.view === true || studentsRow?.view === true;
     }
 
     const row = rows.find((p) => normalizeModuleKey(p.module) === canonicalKey);
     return row?.view === true;
   }
 
-  // Domain-specific roles
+  // School roles permitted domains (still gated by schoolEntitlements above)
+  if (normRole === "teacher") {
+    return ["sis", "communication", "calendar", "exams", "gradebook"].includes(canonicalKey);
+  }
+  if (normRole === "student") {
+    return ["sis", "communication", "calendar", "transport", "exams"].includes(canonicalKey);
+  }
+  if (normRole === "parent") {
+    return ["sis", "communication", "calendar", "fees", "transport", "exams"].includes(canonicalKey);
+  }
   if (normRole === "hr" && canonicalKey === "hr") return true;
   if (normRole === "receptionist" && (canonicalKey === "receptionist" || canonicalKey === "admission")) return true;
   if (normRole === "admission" && canonicalKey === "admission") return true;
-  if (normRole === "transport" && canonicalKey === "transport") return true;
-  if (normRole === "staff" && (canonicalKey === "fees" || canonicalKey === "sis")) return true;
+  if ((normRole === "transport" || normRole === "fleet") && canonicalKey === "transport") return true;
+  if (normRole === "staff" && ["fees", "sis", "communication", "calendar"].includes(canonicalKey)) return true;
 
   // Fallback check against discrete permission array e.g. "view_student", "view_fees"
   const discreteList = permissions || getStoredPermissions();
@@ -127,7 +167,11 @@ export function checkModuleViewAccess({ role, platformPermissions, permissions }
  *
  * Action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'import' | 'manage' | 'approve'
  */
-export function checkActionAccess({ role, platformPermissions, permissions }, action, resource) {
+export function checkActionAccess(
+  { role, platformPermissions, permissions, schoolEntitlements },
+  action,
+  resource
+) {
   const normRole = String(role || "").toLowerCase();
   const normAction = String(action || "").toLowerCase();
   const canonicalResource = normalizeModuleKey(resource);
@@ -136,11 +180,26 @@ export function checkActionAccess({ role, platformPermissions, permissions }, ac
     return true;
   }
 
+  if (!isModuleEntitledForSchool(canonicalResource, schoolEntitlements)) {
+    return false;
+  }
+
   // Admin role: Check platformPermissions row for create, edit, delete, view
   if (normRole === "admin") {
     const rows = platformPermissions || getStoredPlatformPermissions();
     if (rows && Array.isArray(rows) && rows.length > 0) {
-      const row = rows.find((p) => normalizeModuleKey(p.module) === canonicalResource);
+      let row = rows.find((p) => normalizeModuleKey(p.module) === canonicalResource);
+      if (!row && canonicalResource === "students") {
+        row = rows.find((p) => normalizeModuleKey(p.module) === "sis");
+      }
+      if (normAction === "view" && (canonicalResource === "sis" || canonicalResource === "students")) {
+        const sisRow = rows.find((p) => normalizeModuleKey(p.module) === "sis");
+        const studentsRow = rows.find((p) => normalizeModuleKey(p.module) === "students");
+        if (canonicalResource === "students") {
+          return studentsRow ? studentsRow.view === true : sisRow?.view === true;
+        }
+        return sisRow?.view === true || studentsRow?.view === true;
+      }
       if (row) {
         if (normAction === "view") return row.view === true;
         if (normAction === "create") return row.create === true;
@@ -152,6 +211,7 @@ export function checkActionAccess({ role, platformPermissions, permissions }, ac
         if (normAction === "approve") return row.edit === true;
       }
     }
+    return false;
   }
 
   // Check discrete permission string e.g. 'delete_student', 'edit_staff', 'approve_leave'

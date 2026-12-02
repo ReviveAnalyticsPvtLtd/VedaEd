@@ -5,9 +5,13 @@ import { FaStar } from "react-icons/fa";
 import { useNavigate , Link} from "react-router-dom";
 import api, { authFetch } from "../../services/apiClient";
 import Pagination from "../../components/common/Pagination";
+import { useAccess } from "../../access/useAccess";
 
 const AssignClassTeacher = () => {
   const navigate = useNavigate();
+  const { can } = useAccess();
+  const canEditSis = can("edit", "sis");
+  const canDeleteSis = can("delete", "sis");
   const [records, setRecords] = useState([]);
   const [selectedClass, setSelectedClass] = useState("");
   const [selectedSection, setSelectedSection] = useState("");
@@ -546,20 +550,24 @@ const paginatedRecords = records.slice(
                       </div>
                     </td>
                     <td className="p-2 border text-center">
-                      <button
-                        onClick={() => handleEdit(r)}
-                        className="text-blue-600 hover:text-blue-800 mx-1"
-                        title="Edit"
-                      >
-                        <FiEdit />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(r)}
-                        className="text-red-600 hover:text-red-800 mx-1"
-                        title="Delete"
-                      >
-                        <FiTrash2 />
-                      </button>
+                      {canEditSis && (
+                        <button
+                          onClick={() => handleEdit(r)}
+                          className="text-blue-600 hover:text-blue-800 mx-1"
+                          title="Edit"
+                        >
+                          <FiEdit />
+                        </button>
+                      )}
+                      {canDeleteSis && (
+                        <button
+                          onClick={() => handleDelete(r)}
+                          className="text-red-600 hover:text-red-800 mx-1"
+                          title="Delete"
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

@@ -10,19 +10,28 @@ export default function NoticesOverview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 const [selectedNotice, setSelectedNotice] = useState(null);
-  const [studentId, setStudentId] = useState("68c27fb96a063075c9a73ee2");
+  const [studentId, setStudentId] = useState("");
   const [studentModel, setStudentModel] = useState("Student");
 
   useEffect(() => {
+<<<<<<< HEAD
     const user = (getStoredUser() || {});
     const uId = user.refId || user._id || "68c27fb96a063075c9a73ee2";
+=======
+    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const uId = user.refId || user._id || "";
+>>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
     let uModel = "Student";
     if (user.role) {
       uModel = user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase();
     }
     setStudentId(uId);
     setStudentModel(uModel);
-    fetchNotices(uId, uModel);
+    if (uId) {
+      fetchNotices(uId, uModel);
+    } else {
+      setLoading(false);
+    }
   }, []);
 
   const fetchNotices = async (uId = studentId, uModel = studentModel) => {
@@ -225,10 +234,21 @@ const handleDownload = (notice) => {
         {filteredNotices.length > 0 ? (
           filteredNotices.map((notice) => {
             const isRead = notice.views?.some(
-              (view) => view.user.toString() === studentId
+              (view) => String(view?.user?._id || view?.user || "") === String(studentId)
             );
-            const authorName =
-              notice.author?.personalInfo?.name || "Unknown Author";
+            const authorRole =
+              notice.senderRole ||
+              notice.author?.personalInfo?.role ||
+              (notice.authorModel === "Staff" ? "Staff" : notice.authorModel) ||
+              "Admin";
+            const rawAuthorName =
+              notice.senderName ||
+              notice.author?.personalInfo?.name ||
+              notice.author?.name ||
+              "";
+            const authorName = rawAuthorName
+              ? `${rawAuthorName} (${authorRole})`
+              : authorRole;
 
             return (
               <div

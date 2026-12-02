@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAccess } from "../access/useAccess";
 import {
   FiUser,
   FiMessageCircle,
@@ -13,6 +14,7 @@ import SidebarProfile from "../components/common/SidebarProfile";
 const MODULES = [
   {
     name: "Child Overview",
+    moduleKey: "sis",
     icon: <FiUser />,
     subs: [
       { label: "Dashboard", path: "/parent" },
@@ -25,6 +27,7 @@ const MODULES = [
   },
   {
     name: "Communication",
+    moduleKey: "communication",
     icon: <FiMessageCircle />,
     subs: [
       { label: "Notices", path: "/parent/communication/notices" },
@@ -34,6 +37,7 @@ const MODULES = [
   },
   {
     name: "Calendar",
+    moduleKey: "calendar",
     icon: <FiCalendar />,
     subs: [
       { label: "School Calendar", path: "/parent-calendar" },
@@ -41,6 +45,7 @@ const MODULES = [
   },
   {
     name: "Transport",
+    moduleKey: "transport",
     icon: <FiTruck />,
     subs: [
       { label: "Transport Route", path: "/parent/transport" },
@@ -52,6 +57,7 @@ const MODULES = [
   },
    {
     name: "Fees",
+    moduleKey: "fees",
     icon: <FiCalendar />,
     subs: [
       { label: "Student Fees", path: "/parent/fees" },
@@ -64,6 +70,17 @@ export default function ParentSidebar() {
   const navigate = useNavigate();
 
 const [settingsOpen, setSettingsOpen] = useState(false);
+  const { canViewModule } = useAccess();
+
+  const visibleModules = useMemo(
+    () =>
+      MODULES.filter((mod) => canViewModule(mod.moduleKey || mod.name)).map((mod) =>
+        mod.moduleKey === "sis" && !canViewModule("fees")
+          ? { ...mod, subs: mod.subs.filter((s) => s.path !== "/parent/fees") }
+          : mod
+      ),
+    [canViewModule]
+  );
 
   return (
     <aside className="w-64 bg-white shadow-md overflow-y-auto pt-16 relative">
@@ -84,7 +101,7 @@ const [settingsOpen, setSettingsOpen] = useState(false);
       </div>
 
       {/* Modules */}
-      {MODULES.map((mod) => (
+      {visibleModules.map((mod) => (
         <div key={mod.name}>
           <div
             className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-indigo-50"

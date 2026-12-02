@@ -20,8 +20,22 @@ const ProtectedRoute = ({ allowedRoles }) => {
 
   if (!token || (isTokenExpired(token) && !refreshToken)) {
     if (token) {
+<<<<<<< HEAD
       clearAuthStorage();
       setAuthFlashMessage("Your session has expired. Please log in again.");
+=======
+      localStorage.removeItem("token");
+      localStorage.removeItem("refreshToken");
+      localStorage.removeItem("role");
+      localStorage.removeItem("permissions");
+      localStorage.removeItem("platformPermissions");
+      localStorage.removeItem("schoolEntitlements");
+      localStorage.removeItem("user");
+      sessionStorage.setItem(
+        "auth_flash_message",
+        "Your session has expired. Please log in again."
+      );
+>>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
     }
     return <Navigate to="/" replace />;
   }

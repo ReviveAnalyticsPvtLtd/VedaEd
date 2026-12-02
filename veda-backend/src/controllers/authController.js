@@ -19,6 +19,11 @@ const {
   registerWithEmail,
   buildOnboardingSessionPayload,
 } = require("../services/onboardingAuthSessionService");
+const {
+  escapeRegex,
+  normalizeEmail,
+  findUserByEmail,
+} = require("../utils/emailUtils");
 
 const PASSWORD_MIN_LENGTH = 8;
 
@@ -150,11 +155,8 @@ exports.login = async (req, res) => {
       });
     }
 
-    // 3️⃣ Find user
-    let user = await User.findOne({ email: loginId }).populate("roleId");
-    if (!user && loginId.includes("@")) {
-      user = await User.findOne({ email: loginId.toLowerCase() }).populate("roleId");
-    }
+    // 3️⃣ Find user (normalize email whitespace & casing consistently)
+    let user = await findUserByEmail(User, loginId, "roleId");
 
     if (!user) {
       const platformAdmin = await findPlatformAdminByEmployeeId(loginId);
@@ -352,13 +354,26 @@ exports.login = async (req, res) => {
       if (!user) {
         // --- STAFF FALLBACK ---
         const Staff = require("../modules/staff/staffModels");
-        const staff = await Staff.findOne({
+        const staffExactRegex = new RegExp(`^${escapeRegex(loginId)}$`, "i");
+        const staffMatches = await Staff.find({
           $or: [
-            { "personalInfo.staffId": loginId },
-            { "personalInfo.username": loginId },
-            { "personalInfo.email": loginId }
+            { "personalInfo.staffId": staffExactRegex },
+            { "personalInfo.username": staffExactRegex },
+            { "personalInfo.email": staffExactRegex }
           ]
         });
+
+        const distinctStaffSchools = new Set(
+          staffMatches.map((m) => (m.schoolId ? String(m.schoolId) : ""))
+        );
+        if (distinctStaffSchools.size > 1) {
+          return res.status(409).json({
+            message:
+              "This login ID is not unique - it is used by staff in more than one school. Log in with your email address.",
+          });
+        }
+
+        const staff = staffMatches[0] || null;
 
         if (staff) {
           const normalizedStaffRole = (staff.personalInfo?.role || "").toLowerCase();
@@ -507,6 +522,39 @@ exports.login = async (req, res) => {
       refreshTokenExpiresAt: refreshResult.refreshTokenExpiresAt,
     };
 
+<<<<<<< HEAD
+=======
+    // Replace the previous active session with the new session
+    await User.findByIdAndUpdate(
+      user._id,
+      {
+        $set: {
+          lastLogin: new Date(),
+          activeSession: newSession,
+        },
+      },
+      { new: true }
+    );
+
+    const { issueRefreshToken } = require("../utils/authTokens");
+    let refreshPayload = {};
+    try {
+      const refreshResult = await issueRefreshToken(user._id);
+      refreshPayload = {
+        refreshToken: refreshResult.refreshToken,
+        refreshTokenExpiresAt: refreshResult.refreshTokenExpiresAt,
+      };
+    } catch (refreshErr) {
+      console.error("Failed to issue refresh token on login:", refreshErr);
+    }
+
+    const { getSchoolModuleEntitlements } = require("../services/schoolEntitlementService");
+    const schoolEntitlements =
+      normalizedRole === "superadmin"
+        ? null
+        : await getSchoolModuleEntitlements(user.schoolId);
+
+>>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
     const response = {
       success: true,
       token,
@@ -514,6 +562,7 @@ exports.login = async (req, res) => {
       role: roleName,
       permissions,
       platformPermissions,
+      schoolEntitlements,
       user: {
         _id: user._id,
         name: user.name,
@@ -628,6 +677,7 @@ exports.refreshToken = async (req, res) => {
       sessionId: result.sessionId,
       refreshToken: result.refreshToken,
       refreshTokenExpiresAt: result.refreshTokenExpiresAt,
+      schoolEntitlements: result.schoolEntitlements,
       user: result.user,
     });
   } catch (error) {
@@ -739,6 +789,37 @@ exports.changePassword = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to update password",
+    });
+  }
+};
+
+exports.getMyEntitlements = async (req, res) => {
+  try {
+    const normRole = String(req.user?.role || "").toLowerCase();
+    if (normRole === "superadmin") {
+      return res.json({
+        success: true,
+        role: normRole,
+        schoolEntitlements: null,
+        platformPermissions: null,
+      });
+    }
+
+    const { getSchoolModuleEntitlements } = require("../services/schoolEntitlementService");
+    const schoolEntitlements = await getSchoolModuleEntitlements(req.user?.schoolId);
+
+    return res.json({
+      success: true,
+      role: normRole,
+      schoolEntitlements,
+      platformPermissions:
+        normRole === "admin" ? req.user?.platformPermissions || [] : null,
+    });
+  } catch (error) {
+    console.error("getMyEntitlements error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to resolve module entitlements",
     });
   }
 };

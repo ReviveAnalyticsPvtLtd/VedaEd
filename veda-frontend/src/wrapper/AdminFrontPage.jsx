@@ -15,7 +15,7 @@ const MODULES = [
 
 export default function AdminFrontPage() { 
   const navigate = useNavigate();
-  const visibleModules = MODULES;
+  const visibleModules = useMemo(() => filterModulesByPermission(MODULES), []);
 
   const logout = async () => {
     await clearAuthSession();
