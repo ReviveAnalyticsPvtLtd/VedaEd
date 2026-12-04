@@ -46,20 +46,9 @@ const isAuthFreeEndpoint = (url) => {
   return AUTH_FREE_ENDPOINTS.some((endpoint) => value.includes(endpoint));
 };
 
-<<<<<<< HEAD
 export function classifyAuthError(data, status) {
   const code = typeof data?.code === "string" ? data.code : "";
   const message = typeof data?.message === "string" ? data.message : "";
-=======
-export const terminateSession = (message) => {
-  localStorage.removeItem("token");
-  localStorage.removeItem("refreshToken");
-  localStorage.removeItem("role");
-  localStorage.removeItem("permissions");
-  localStorage.removeItem("platformPermissions");
-  localStorage.removeItem("schoolEntitlements");
-  localStorage.removeItem("user");
->>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
 
   if (code === AUTH_ERROR.SESSION_REPLACED) return AUTH_ERROR.SESSION_REPLACED;
   if (code === AUTH_ERROR.SESSION_EXPIRED) return AUTH_ERROR.SESSION_EXPIRED;
@@ -111,6 +100,16 @@ export function terminateSession(messageOrOptions) {
       : DEFAULT_SESSION_EXPIRED_MESSAGE);
 
   clearAuthStorage();
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.removeItem("schoolEntitlements");
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event("auth-session-updated"));
+    }
+  } catch (_) {
+    // Ignore storage/event errors.
+  }
   setAuthFlashMessage(message);
   refreshPromise = null;
 
@@ -197,7 +196,6 @@ export async function refreshSessionToken() {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return null;
 
-<<<<<<< HEAD
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {
@@ -211,33 +209,6 @@ export async function refreshSessionToken() {
       const newToken = data.token;
       if (!newToken) {
         terminateSession({ code: AUTH_ERROR.UNAUTHORIZED, message: DEFAULT_SESSION_EXPIRED_MESSAGE });
-=======
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      try {
-        const response = await axios.post(`${config.API_BASE_URL}/auth/refresh`, {
-          refreshToken,
-        });
-        const {
-          token: newToken,
-          refreshToken: newRefreshToken,
-          schoolEntitlements: newSchoolEntitlements,
-        } = response.data || {};
-        if (newToken) {
-          localStorage.setItem("token", newToken);
-          if (newRefreshToken) {
-            localStorage.setItem("refreshToken", newRefreshToken);
-          }
-          if (newSchoolEntitlements && typeof newSchoolEntitlements === "object") {
-            localStorage.setItem(
-              "schoolEntitlements",
-              JSON.stringify(newSchoolEntitlements)
-            );
-            window.dispatchEvent(new Event("auth-session-updated"));
-          }
-          return newToken;
-        }
->>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
         return null;
       }
 
@@ -253,6 +224,22 @@ export async function refreshSessionToken() {
         sessionId: identity.sessionId || getAuthSessionId(),
         userId: identity.userId,
       });
+
+      if (data.schoolEntitlements && typeof data.schoolEntitlements === "object") {
+        try {
+          if (typeof window !== "undefined" && window.localStorage) {
+            window.localStorage.setItem(
+              "schoolEntitlements",
+              JSON.stringify(data.schoolEntitlements)
+            );
+          }
+          if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+            window.dispatchEvent(new Event("auth-session-updated"));
+          }
+        } catch (_) {
+          // Ignore storage/event errors.
+        }
+      }
 
       return newToken;
     } catch (error) {

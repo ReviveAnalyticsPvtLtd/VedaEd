@@ -127,11 +127,7 @@ export default function Login() {
 
       const response = await axios.post(`${config.API_BASE_URL}/auth/login`, body);
 
-<<<<<<< HEAD
-      const { role } = response.data;
-=======
-      const { token, refreshToken, role, permissions, platformPermissions, schoolEntitlements, user } = response.data;
->>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
+      const { role, schoolEntitlements } = response.data;
 
       // Per-tab storage: this login never touches another tab's identity.
       setAuthSession(response.data);

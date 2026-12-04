@@ -522,39 +522,11 @@ exports.login = async (req, res) => {
       refreshTokenExpiresAt: refreshResult.refreshTokenExpiresAt,
     };
 
-<<<<<<< HEAD
-=======
-    // Replace the previous active session with the new session
-    await User.findByIdAndUpdate(
-      user._id,
-      {
-        $set: {
-          lastLogin: new Date(),
-          activeSession: newSession,
-        },
-      },
-      { new: true }
-    );
-
-    const { issueRefreshToken } = require("../utils/authTokens");
-    let refreshPayload = {};
-    try {
-      const refreshResult = await issueRefreshToken(user._id);
-      refreshPayload = {
-        refreshToken: refreshResult.refreshToken,
-        refreshTokenExpiresAt: refreshResult.refreshTokenExpiresAt,
-      };
-    } catch (refreshErr) {
-      console.error("Failed to issue refresh token on login:", refreshErr);
-    }
-
     const { getSchoolModuleEntitlements } = require("../services/schoolEntitlementService");
     const schoolEntitlements =
       normalizedRole === "superadmin"
         ? null
         : await getSchoolModuleEntitlements(user.schoolId);
-
->>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
     const response = {
       success: true,
       token,

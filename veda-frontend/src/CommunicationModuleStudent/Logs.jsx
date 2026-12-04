@@ -77,13 +77,8 @@ export default function Logs() {
   };
 
   useEffect(() => {
-<<<<<<< HEAD
-    const user = (getStoredUser() || {});
-    const uId = user.refId || user._id || "68c27fb96a063075c9a73ee2";
-=======
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const user = getStoredUser() || {};
     const uId = user.refId || user._id || "";
->>>>>>> cfccd88 (fix: resolve 9 VedaSchool functional and UI issues)
     let uModel = "Student";
     if (user.role) {
       uModel = user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase();
