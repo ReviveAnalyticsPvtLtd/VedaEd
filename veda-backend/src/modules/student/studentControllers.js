@@ -381,7 +381,7 @@ exports.createStudent = async (req, res) => {
       await Parent.findOneAndUpdate(
         { _id: parent, schoolId },
         {
-          $push: { children: newStudent._id },
+          $addToSet: { children: newStudent._id },
         }
       );
     }
@@ -2485,7 +2485,17 @@ exports.importStudents = async (req, res) => {
         const primaryPhone = candidatePhones[0] || (phoneVal ? String(phoneVal).trim() : "");
         const primaryEmail = candidateEmails[0] || (emailVal ? String(emailVal).trim().toLowerCase() : "");
 
-        if (hasParentName && (primaryPhone || candidateEmails.length > 0)) {
+        // An already-linked student keeps that parent. Importing a row with
+        // different parent details must not create a second parent or silently
+        // move the student.
+        if (targetStudent.parent) {
+          linkedParent = await Parent.findOne({
+            _id: targetStudent.parent,
+            schoolId,
+          });
+        }
+
+        if (!targetStudent.parent && !linkedParent && hasParentName && (primaryPhone || candidateEmails.length > 0)) {
           // Normalize candidate phones and emails for reliable deduplication
           const phoneNorms = [];
           for (const p of candidatePhones) {
@@ -2681,8 +2691,9 @@ exports.importStudents = async (req, res) => {
             }
           }
 
-          // Bidirectional link: attach parent to student if not already attached
-          if (!targetStudent.parent || targetStudent.parent.toString() !== linkedParent._id.toString()) {
+          // Bidirectional link: attach parent to student only when the student
+          // is still unlinked. An existing link is never replaced here.
+          if (linkedParent && !targetStudent.parent) {
             targetStudent.parent = linkedParent._id;
             await targetStudent.save();
           }

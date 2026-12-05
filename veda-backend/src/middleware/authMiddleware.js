@@ -81,6 +81,8 @@ const authMiddleware = async (req, res, next) => {
         });
       }
       req.user.platformPermissions = platformAdmin.permissions || [];
+      req.user.platformPermissionsVersion = Number(platformAdmin.permissionsVersion || 0);
+      req.user.platformPermissionsUpdatedAt = platformAdmin.permissionsUpdatedAt || null;
       req.user.platformAdminId = platformAdmin._id;
     }
 
