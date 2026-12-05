@@ -3,18 +3,24 @@ const router = express.Router();
 const staffController = require("./staffControllers");
 const { uploadSingle } = require("../../middleware/upload");
 const authMiddleware = require("../../middleware/authMiddleware");
+const {
+  requireModuleEntitlement,
+  requireModulePermission,
+} = require("../../middleware/permissionMiddleware");
 console.log("Staff routing loading...");
+router.use(authMiddleware);
+router.use(requireModuleEntitlement(["sis", "hr"], { mode: "any" }));
 // Staff CRUD
-router.post("/", authMiddleware, staffController.createStaff);         // Create staff member
-router.get("/", authMiddleware, staffController.getAllStaff);          // Get all staff
-router.get("/next-id", authMiddleware, staffController.getNextStaffIdPreview); // Get next staff id preview
-router.get("/hiring-trend", authMiddleware, staffController.getHiringTrend); // Monthly hiring trend (must be before /:id)
-router.post("/import", authMiddleware, staffController.importStaff);
-router.get("/:id", authMiddleware, staffController.getStaffById);      // Get staff by ID
-router.get("/:id/dashboard-stats", authMiddleware, staffController.getTeacherDashboardStats); // Teacher dashboard stats
+router.post("/", requireModulePermission(["sis", "hr"], "create", { mode: "any" }), staffController.createStaff);         // Create staff member
+router.get("/", staffController.getAllStaff);          // Get all staff
+router.get("/next-id", staffController.getNextStaffIdPreview); // Get next staff id preview
+router.get("/hiring-trend", staffController.getHiringTrend); // Monthly hiring trend (must be before /:id)
+router.post("/import", requireModulePermission(["sis", "hr"], "create", { mode: "any" }), staffController.importStaff);
+router.get("/:id", staffController.getStaffById);      // Get staff by ID
+router.get("/:id/dashboard-stats", staffController.getTeacherDashboardStats); // Teacher dashboard stats
 
-router.put("/:id", authMiddleware, staffController.updateStaff);       // Update staff details
-router.delete("/:id", authMiddleware, staffController.deleteStaff);// Delete staff
+router.put("/:id", requireModulePermission(["sis", "hr"], "edit", { mode: "any" }), staffController.updateStaff);       // Update staff details
+router.delete("/:id", requireModulePermission(["sis", "hr"], "delete", { mode: "any" }), staffController.deleteStaff);// Delete staff
 
 // Staff Attendance
 router.post("/attendance/bulk", authMiddleware, staffController.markStaffAttendance);

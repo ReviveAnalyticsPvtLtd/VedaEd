@@ -56,9 +56,19 @@ const pick = (body, allowed) => {
  * but as a predicate so a controller can allow either an admin capability or a
  * verified parent child.
  */
+const {
+    checkPlatformAdminCrud,
+    evaluateEffectiveModuleAccess,
+} = require("../../services/schoolEntitlementService");
+
 async function hasCapability(req, capability) {
     if (!req.user || !req.user.role) return false;
     const roleName = String(req.user.role).toLowerCase();
+    if (roleName === "superadmin") return true;
+
+    const effective = await evaluateEffectiveModuleAccess(req.user, "fees");
+    if (!effective.allowed) return false;
+
     const role = await Role.findOne({ name: roleName }).lean();
     if (!role) return false;
     const permission = await Permission.findOne({ name: capability }).lean();
@@ -67,7 +77,19 @@ async function hasCapability(req, capability) {
         roleId: role._id,
         permissionId: permission._id,
     }).lean();
-    return Boolean(granted);
+    if (!granted) return false;
+
+    if (roleName === "admin") {
+        const action =
+            capability === CAP.MANAGE_FEES
+                ? "edit"
+                : capability === CAP.COLLECT_FEES
+                ? "create"
+                : "view";
+        return checkPlatformAdminCrud(req.user.platformPermissions, "fees", action);
+    }
+
+    return true;
 }
 
 /** True when the caller may act on any student inside its own school. */

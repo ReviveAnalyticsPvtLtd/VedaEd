@@ -17,6 +17,11 @@ const Timetable = require("../Timetable/timeTableSchema");
 const CalendarEvent = require("../calendar/calendarModel");
 const Notice = require("../communication/noticeModel");
 const User = require('../../models/User');
+const {
+  normalizeEmail,
+  emailCaseInsensitiveRegex,
+  findExistingUserForEmail,
+} = require("../../utils/emailUtils");
 const { generateStudentUsernameBase } = require("../../utils/studentUsernameGenerator");
 const { getTeacherRosterScope } = require("../../services/teacherAssignmentScope");
 const {
@@ -83,7 +88,7 @@ async function findStudentOrAdmissionById(id, schoolId) {
   const student = await Student.findOne({ _id: id, schoolId });
   if (student) return { kind: "student", doc: student };
   if (mongoose.Types.ObjectId.isValid(id)) {
-    const application = await AdmissionApplication.findById(id);
+    const application = await AdmissionApplication.findOne({ _id: id, schoolId });
     if (application) return { kind: "application", doc: application };
   }
   return null;
@@ -222,6 +227,33 @@ exports.createStudent = async (req, res) => {
     );
     personalInfo.username = username;
 
+    const rawStudentEmail = personalInfo.contactDetails?.email;
+    const normalizedStudentEmail = rawStudentEmail ? normalizeEmail(rawStudentEmail) : "";
+    if (normalizedStudentEmail) {
+      if (!personalInfo.contactDetails) personalInfo.contactDetails = {};
+      personalInfo.contactDetails.email = normalizedStudentEmail;
+
+      const emailConflict = await findExistingUserForEmail(User, normalizedStudentEmail);
+      if (emailConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This email is already registered to another user account.",
+        });
+      }
+      const sameSchoolStudentEmail = await Student.findOne({
+        schoolId,
+        "personalInfo.contactDetails.email": emailCaseInsensitiveRegex(normalizedStudentEmail),
+      })
+        .select("_id")
+        .lean();
+      if (sameSchoolStudentEmail) {
+        return res.status(409).json({
+          success: false,
+          message: "Another student in this school already uses this email.",
+        });
+      }
+    }
+
     const duplicate = await Student.findOne({
       schoolId,
       $or: [
@@ -299,6 +331,33 @@ exports.createStudent = async (req, res) => {
               schoolId
             );
             personalInfo.username = username;
+
+    const rawStudentEmail = personalInfo.contactDetails?.email;
+    const normalizedStudentEmail = rawStudentEmail ? normalizeEmail(rawStudentEmail) : "";
+    if (normalizedStudentEmail) {
+      if (!personalInfo.contactDetails) personalInfo.contactDetails = {};
+      personalInfo.contactDetails.email = normalizedStudentEmail;
+
+      const emailConflict = await findExistingUserForEmail(User, normalizedStudentEmail);
+      if (emailConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This email is already registered to another user account.",
+        });
+      }
+      const sameSchoolStudentEmail = await Student.findOne({
+        schoolId,
+        "personalInfo.contactDetails.email": emailCaseInsensitiveRegex(normalizedStudentEmail),
+      })
+        .select("_id")
+        .lean();
+      if (sameSchoolStudentEmail) {
+        return res.status(409).json({
+          success: false,
+          message: "Another student in this school already uses this email.",
+        });
+      }
+    }
           }
           if (keys.some((k) => k.includes("stdId"))) {
             stdIdClean = await generateNextStudentId();
@@ -322,7 +381,7 @@ exports.createStudent = async (req, res) => {
       await Parent.findOneAndUpdate(
         { _id: parent, schoolId },
         {
-          $push: { children: newStudent._id },
+          $addToSet: { children: newStudent._id },
         }
       );
     }
@@ -336,30 +395,42 @@ exports.createStudent = async (req, res) => {
     student.personalInfo.class = student.personalInfo.class?.name || null;
     student.personalInfo.section = student.personalInfo.section?.name || null;
 
-    res.status(201).json({
-      success: true,
-      message: "Student created successfully",
-      student,
-    });
-
-    // Create User record for auth (Background/Post-response)
-    try {
-      const roleDoc = await require('../../models/Role').findOne({ name: 'student' });
-      if (roleDoc) {
-        await require('../../models/User').create({
+    // Create User record for auth atomically before reporting creation
+    const roleDoc = await require('../../models/Role').findOne({ name: 'student' });
+    if (roleDoc) {
+      try {
+        await User.create({
           name: personalInfo.name,
-          email: personalInfo.contactDetails?.email || personalInfo.username,
+          email: normalizedStudentEmail || personalInfo.username,
           password: personalInfo.password,
           roleId: roleDoc._id,
           refId: newStudent._id,
           schoolId,
           status: 'active'
         });
-        console.log("Auth User created for student");
+      } catch (authErr) {
+        await Student.findByIdAndDelete(newStudent._id).catch(() => {});
+        if (parent) {
+          await Parent.findOneAndUpdate(
+            { _id: parent, schoolId },
+            { $pull: { children: newStudent._id } }
+          ).catch(() => {});
+        }
+        if (authErr?.code === 11000) {
+          return res.status(409).json({
+            success: false,
+            message: "This email or username is already registered to another user account.",
+          });
+        }
+        throw authErr;
       }
-    } catch (err) {
-      console.error("Auth User creation failed for student:", err.message);
     }
+
+    res.status(201).json({
+      success: true,
+      message: "Student created successfully",
+      student,
+    });
 
   } catch (error) {
     console.error("Error creating student:", error);
@@ -527,7 +598,9 @@ exports.getAllStudents = async (req, res) => {
 
     // modified//
     // Fetch all students based on the filtered query (newest first)
+    // Tenant scope is mandatory so paid admissions from other schools never leak into this school.
     const admissionQuery = {
+      schoolId,
       "personalInfo.fees": { $in: ["Paid", "paid"] },
       enrolledStudentId: { $exists: false },
       // Add basic search/filter support for admission docs as well
@@ -821,16 +894,18 @@ exports.getStudent = async (req, res) => {
 
       let admissionDoc = null;
 
-      // 3. Try finding in Admission Applications by ID
+      // 3. Try finding in Admission Applications by ID within the caller's school
       if (mongoose.Types.ObjectId.isValid(trimmedId)) {
-        admissionDoc = await AdmissionApplication.findById(
-          trimmedId
-        ).lean();
+        admissionDoc = await AdmissionApplication.findOne({
+          _id: trimmedId,
+          schoolId,
+        }).lean();
       }
 
-      // 4. If not found, try finding in Admission Applications by stdId or username
+      // 4. If not found, try finding in Admission Applications by stdId or username within the caller's school
       if (!admissionDoc) {
         admissionDoc = await AdmissionApplication.findOne({
+          schoolId,
           $or: [
             { "personalInfo.stdId": trimmedId },
             { "personalInfo.username": trimmedId },
@@ -1059,8 +1134,41 @@ exports.updateStudent = async (req, res) => {
         : {};
     const piContact =
       pi.contactDetails && typeof pi.contactDetails === "object"
-        ? pi.contactDetails
+        ? { ...pi.contactDetails }
         : null;
+    const rawUpdatedStudentEmail = piContact?.email;
+    const normalizedUpdatedStudentEmail =
+      rawUpdatedStudentEmail !== undefined ? normalizeEmail(rawUpdatedStudentEmail) : undefined;
+    if (piContact && normalizedUpdatedStudentEmail !== undefined) {
+      piContact.email = normalizedUpdatedStudentEmail;
+    }
+    const existingStudentAuthUser = await User.findOne({ refId: id });
+    if (normalizedUpdatedStudentEmail) {
+      const emailConflict = await findExistingUserForEmail(
+        User,
+        normalizedUpdatedStudentEmail,
+        existingStudentAuthUser?._id
+      );
+      if (emailConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This email is already registered to another user account.",
+        });
+      }
+      const sameSchoolStudentEmail = await Student.findOne({
+        _id: { $ne: id },
+        schoolId,
+        "personalInfo.contactDetails.email": emailCaseInsensitiveRegex(normalizedUpdatedStudentEmail),
+      })
+        .select("_id")
+        .lean();
+      if (sameSchoolStudentEmail) {
+        return res.status(409).json({
+          success: false,
+          message: "Another student in this school already uses this email.",
+        });
+      }
+    }
     const mergedContactDetails = piContact
       ? { ...exContact, ...piContact }
       : pick("contactDetails");
@@ -1243,12 +1351,12 @@ exports.updateStudent = async (req, res) => {
 
     // Sync Auth User
     try {
-      const user = await require('../../models/User').findOne({ refId: id });
+      const user = existingStudentAuthUser || await User.findOne({ refId: id });
       const syncPi = updateData.personalInfo;
       if (user && syncPi) {
         user.name = syncPi.name || user.name;
         user.email =
-          (syncPi.contactDetails?.email || syncPi.username) || user.email;
+          (normalizedUpdatedStudentEmail || syncPi.username) || user.email;
         if (syncPi.password) {
           user.password = req.body.personalInfo.password;
         }
@@ -2377,7 +2485,17 @@ exports.importStudents = async (req, res) => {
         const primaryPhone = candidatePhones[0] || (phoneVal ? String(phoneVal).trim() : "");
         const primaryEmail = candidateEmails[0] || (emailVal ? String(emailVal).trim().toLowerCase() : "");
 
-        if (hasParentName && (primaryPhone || candidateEmails.length > 0)) {
+        // An already-linked student keeps that parent. Importing a row with
+        // different parent details must not create a second parent or silently
+        // move the student.
+        if (targetStudent.parent) {
+          linkedParent = await Parent.findOne({
+            _id: targetStudent.parent,
+            schoolId,
+          });
+        }
+
+        if (!targetStudent.parent && !linkedParent && hasParentName && (primaryPhone || candidateEmails.length > 0)) {
           // Normalize candidate phones and emails for reliable deduplication
           const phoneNorms = [];
           for (const p of candidatePhones) {
@@ -2573,8 +2691,9 @@ exports.importStudents = async (req, res) => {
             }
           }
 
-          // Bidirectional link: attach parent to student if not already attached
-          if (!targetStudent.parent || targetStudent.parent.toString() !== linkedParent._id.toString()) {
+          // Bidirectional link: attach parent to student only when the student
+          // is still unlinked. An existing link is never replaced here.
+          if (linkedParent && !targetStudent.parent) {
             targetStudent.parent = linkedParent._id;
             await targetStudent.save();
           }

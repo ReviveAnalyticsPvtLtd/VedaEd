@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const Notice = require('./noticeModel');
+const User = require('../../models/User');
+const Staff = require('../staff/staffModels');
 const {
   schoolId,
   rejectForeignActor,
@@ -9,6 +11,27 @@ const {
   labelFor,
   logAction,
 } = require('./communicationTenantScope');
+
+const AUTHOR_SELECT = 'name email personalInfo.name personalInfo.email personalInfo.role';
+
+const enrichNoticeSender = (noticeDoc) => {
+  const obj = typeof noticeDoc?.toObject === 'function' ? noticeDoc.toObject() : { ...noticeDoc };
+  const populatedName =
+    obj.author?.personalInfo?.name ||
+    obj.author?.name ||
+    null;
+  const resolvedRole =
+    obj.senderRole ||
+    obj.author?.personalInfo?.role ||
+    (obj.authorModel === 'Staff' ? 'Staff' : obj.authorModel) ||
+    'Admin';
+  const resolvedName = obj.senderName || populatedName;
+
+  obj.senderName = resolvedName;
+  obj.senderRole = resolvedRole;
+  obj.authorName = resolvedName ? `${resolvedName} (${resolvedRole})` : resolvedRole;
+  return obj;
+};
 
 // Fields a client is allowed to change on an existing notice. `schoolId`,
 // `author` and `authorModel` are deliberately absent: ownership and provenance
@@ -61,14 +84,43 @@ exports.createNotice = async (req, res) => {
     const targets = recipientIds(specificTargets);
     if (await rejectForeignRecipients(res, targets, school)) return;
 
+    // Derive authoritative sender & role strictly from authenticated session (never from req.body).
+    const sessionUser = await User.findById(req.user.userId)
+      .select('name email roleId refId')
+      .populate('roleId', 'name')
+      .lean();
+    const normRole = String(req.user.role || sessionUser?.roleId?.name || '').toLowerCase();
+
+    let resolvedAuthor = req.user.userId;
+    let resolvedAuthorModel = 'Admin';
+    let senderRole = normRole === 'superadmin' ? 'Super Admin' : 'Admin';
+    let senderName = sessionUser?.name || senderRole;
+
+    if (normRole === 'teacher' || normRole === 'staff') {
+      const actor = await resolveActor(req);
+      if (actor.model === 'Staff') {
+        const staffDoc = await Staff.findById(actor.id)
+          .select('personalInfo.name personalInfo.role')
+          .lean();
+        resolvedAuthor = actor.id;
+        resolvedAuthorModel = 'Staff';
+        senderRole = normRole === 'teacher' ? 'Teacher' : (staffDoc?.personalInfo?.role || 'Staff');
+        senderName = staffDoc?.personalInfo?.name || sessionUser?.name || senderRole;
+      } else {
+        senderRole = normRole === 'teacher' ? 'Teacher' : 'Staff';
+        senderName = sessionUser?.name || senderRole;
+      }
+    }
+
     const noticeData = {
-      // Authoritative tenant, derived from the session - never from the body.
+      // Authoritative tenant & sender, derived from the session - never from the body.
       schoolId: school,
       title,
       content,
-      author: req.user.userId,
-      // 'Admin' is the users collection alias; see labelFor in the scope helper.
-      authorModel: 'Admin',
+      author: resolvedAuthor,
+      authorModel: resolvedAuthorModel,
+      senderName,
+      senderRole,
       category: category || 'general',
       priority: priority || 'medium',
       targetAudience: targetAudience || 'all',
@@ -125,7 +177,7 @@ exports.getNotices = async (req, res) => {
     const notices = await Notice.find(query)
       .populate({
         path: 'author',
-        select: 'name email'
+        select: AUTHOR_SELECT
       })
       .sort({ isPinned: -1, publishDate: -1 })
       .limit(limit * 1)
@@ -135,7 +187,7 @@ exports.getNotices = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      data: notices,
+      data: notices.map(enrichNoticeSender),
       pagination: {
         current: page,
         pages: Math.ceil(total / limit),
@@ -218,7 +270,7 @@ exports.getPublishedNotices = async (req, res) => {
     const notices = await Notice.find({ ...query, ...audienceQuery })
       .populate({
         path: 'author',
-        select: 'name email'
+        select: AUTHOR_SELECT
       })
       .sort({ isPinned: -1, publishDate: -1 })
       .limit(limit * 1)
@@ -228,7 +280,7 @@ exports.getPublishedNotices = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      data: notices,
+      data: notices.map(enrichNoticeSender),
       pagination: {
         current: page,
         pages: Math.ceil(total / limit),
@@ -256,7 +308,7 @@ exports.getNotice = async (req, res) => {
     const notice = await Notice.findOne({ _id: noticeId, schoolId: school })
       .populate({
         path: 'author',
-        select: 'name email'
+        select: AUTHOR_SELECT
       });
 
     if (!notice) {
@@ -289,7 +341,7 @@ exports.getNotice = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      data: notice
+      data: enrichNoticeSender(notice)
     });
   } catch (error) {
     console.error('Error fetching notice:', error);

@@ -1,34 +1,46 @@
 import config from "../config";
+import { clearAuthStorage, getAuthRole, getAuthToken, setAuthSession } from "./authStorage";
+
+export {
+  getAuthToken,
+  getRefreshToken,
+  isTokenExpired,
+  getAuthRole,
+  getStoredUser,
+  getAuthSessionId,
+  getAuthUserId,
+} from "./authStorage";
 
 /**
- * Persists auth session consistently with the main Login page.
+ * Persists per-tab auth session and syncs school entitlements.
  */
-export function saveAuthSession({
-  token,
-  refreshToken,
-  role,
-  permissions,
-  platformPermissions,
-  user,
-}) {
-  localStorage.setItem("token", token);
-  localStorage.setItem("role", role);
-  localStorage.setItem("permissions", JSON.stringify(permissions || []));
-  localStorage.setItem("user", JSON.stringify(user));
+export function saveAuthSession(authData = {}) {
+  const snapshot = setAuthSession(authData);
+  const { schoolEntitlements } = authData || {};
 
-  if (refreshToken) {
-    localStorage.setItem("refreshToken", refreshToken);
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      if (schoolEntitlements && typeof schoolEntitlements === "object") {
+        window.localStorage.setItem(
+          "schoolEntitlements",
+          JSON.stringify(schoolEntitlements)
+        );
+      } else {
+        window.localStorage.removeItem("schoolEntitlements");
+      }
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event("auth-session-updated"));
+    }
+  } catch (_) {
+    // Ignore storage/event errors.
   }
 
-  if (role === "admin" && platformPermissions) {
-    localStorage.setItem("platformPermissions", JSON.stringify(platformPermissions));
-  } else {
-    localStorage.removeItem("platformPermissions");
-  }
+  return snapshot;
 }
 
 export async function clearAuthSession() {
-  const token = localStorage.getItem("token");
+  const token = getAuthToken();
   if (token) {
     try {
       await fetch(`${config.API_BASE_URL}/auth/logout`, {
@@ -42,40 +54,16 @@ export async function clearAuthSession() {
       // Best-effort logout notification
     }
   }
-  localStorage.removeItem("token");
-  localStorage.removeItem("refreshToken");
-  localStorage.removeItem("role");
-  localStorage.removeItem("permissions");
-  localStorage.removeItem("platformPermissions");
-  localStorage.removeItem("user");
-}
-
-export function getAuthToken() {
-  return localStorage.getItem("token");
-}
-
-export function getRefreshToken() {
-  return localStorage.getItem("refreshToken");
-}
-
-export function isTokenExpired(token) {
-  if (!token || typeof token !== "string") return true;
+  clearAuthStorage();
   try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return true;
-    const base64Url = parts[1];
-    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    );
-    const payload = JSON.parse(jsonPayload);
-    if (!payload.exp) return false;
-    return payload.exp * 1000 <= Date.now() + 5000;
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.removeItem("schoolEntitlements");
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event("auth-session-updated"));
+    }
   } catch (_) {
-    return true;
+    // Ignore storage/event errors.
   }
 }
 
@@ -94,7 +82,7 @@ export function navigateAfterRoleLogin(role, navigate) {
 }
 
 export function getRoleDashboardPath() {
-  const role = localStorage.getItem("role");
+  const role = getAuthRole();
   if (role === "superadmin") return "/superadmin-front/dashboard";
   if (role === "admin") return "/admin-front";
   if (role === "teacher") return "/teacher";

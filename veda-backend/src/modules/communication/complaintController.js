@@ -1,6 +1,9 @@
 const mongoose = require('mongoose');
 const Complaint = require('./complaintModel');
 const Parent = require('../parents/parentModel');
+const Student = require('../student/studentModels');
+const AssignTeacher = require('../assignTeachersToClass/assignTeacherSchema');
+const Class = require('../class/classSchema');
 const {
   schoolId,
   rejectForeignActor,
@@ -11,7 +14,34 @@ const {
   labelFor,
 } = require('./communicationTenantScope');
 
-const COMPLAINANT_SELECT = 'personalInfo.name personalInfo.email personalInfo.fullName name email';
+const COMPLAINANT_SELECT =
+  'personalInfo.name personalInfo.email personalInfo.fullName personalInfo.stdId personalInfo.rollNo name email';
+
+const buildSelfIds = (req, actor) => {
+  const raw = [actor?.id, req.user?.refId, req.user?.userId]
+    .filter((id) => id && mongoose.isValidObjectId(String(id)))
+    .map((id) => String(id));
+  return [...new Set(raw)].map((id) => new mongoose.Types.ObjectId(id));
+};
+
+const getClassTeacherStudentIds = async (school, selfIds) => {
+  if (!selfIds.length) return [];
+  const schoolClassIds = await Class.find({ schoolId: school }).distinct('_id');
+  if (!schoolClassIds.length) return [];
+  const assignments = await AssignTeacher.find({
+    classId: { $in: schoolClassIds },
+    classTeacher: { $in: selfIds },
+  })
+    .select('classId sectionId')
+    .lean();
+  if (!assignments.length) return [];
+
+  const classSectionPairs = assignments.map((a) => ({
+    'personalInfo.class': a.classId,
+    ...(a.sectionId ? { 'personalInfo.section': a.sectionId } : {}),
+  }));
+  return Student.find({ schoolId: school, $or: classSectionPairs }).distinct('_id');
+};
 
 /** Complaint statuses the write routes accept. Supports both canonical snake_case and UI TitleCase. */
 const STATUSES = [
@@ -129,11 +159,23 @@ exports.createComplaint = async (req, res) => {
   }
 };
 
-// Get all complaints
+// Get all complaints (role-scoped for non-admin callers)
 exports.getComplaints = async (req, res) => {
   try {
     const school = schoolId(req);
-    const { page = 1, limit = 10, status, category, priority, assignedTo, targetUser } = req.query;
+    const {
+      page = 1,
+      limit = 50,
+      status,
+      category,
+      priority,
+      assignedTo,
+      targetUser,
+      inbox,
+    } = req.query;
+
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
 
     // Tenant scope first, so no filter can widen it.
     const query = { schoolId: school };
@@ -144,16 +186,80 @@ exports.getComplaints = async (req, res) => {
     }
     if (category) query.category = category;
     if (priority) query.priority = priority;
-    if (assignedTo) query.assignedTo = assignedTo;
-    if (targetUser) query.targetUser = targetUser;
+
+    const role = String(req.user?.role || '').toLowerCase();
+
+    if (role === 'admin' || role === 'superadmin') {
+      if (assignedTo) query.assignedTo = assignedTo;
+      if (targetUser) query.targetUser = targetUser;
+    } else if (role === 'teacher' || role === 'staff') {
+      const actor = await resolveActor(req);
+      const selfIds = buildSelfIds(req, actor);
+      const selfStrSet = new Set(selfIds.map((id) => String(id)));
+
+      if (
+        (targetUser && !selfStrSet.has(String(targetUser))) ||
+        (assignedTo && !selfStrSet.has(String(assignedTo)))
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: 'You may only view complaints targeted or assigned to you.',
+        });
+      }
+
+      const classStudentIds = await getClassTeacherStudentIds(school, selfIds);
+      const teacherOrConditions = [
+        { targetUser: { $in: selfIds } },
+        { assignedTo: { $in: selfIds } },
+      ];
+
+      if (classStudentIds.length > 0) {
+        teacherOrConditions.push({
+          $and: [
+            { $or: [{ targetUser: null }, { targetUser: { $exists: false } }] },
+            { $or: [{ assignedTo: null }, { assignedTo: { $exists: false } }] },
+            { sendTo: { $in: ['Teacher', 'Class Teacher', 'teacher', 'class teacher'] } },
+            { complainant: { $in: classStudentIds } },
+          ],
+        });
+      }
+
+      if (String(inbox) !== 'true' && !targetUser && !assignedTo) {
+        teacherOrConditions.push({ complainant: { $in: selfIds } });
+      }
+
+      query.$or = teacherOrConditions;
+    } else {
+      // Student or Parent callers may only see complaints involving themselves (or parent's children)
+      const actor = await resolveActor(req);
+      const selfIds = buildSelfIds(req, actor);
+      if (role === 'parent') {
+        const parent = await Parent.findOne({ _id: actor.id, schoolId: school })
+          .select('children')
+          .lean();
+        const childIds = (parent?.children || []).map((id) => new mongoose.Types.ObjectId(String(id)));
+        selfIds.push(...childIds);
+      }
+      const allowedSet = new Set(selfIds.map((id) => String(id)));
+      if (targetUser && !allowedSet.has(String(targetUser))) {
+        return res.status(403).json({
+          success: false,
+          message: 'You may only view complaints involving your account.',
+        });
+      }
+      query.$or = [
+        { complainant: { $in: selfIds } },
+        { targetUser: { $in: selfIds } },
+      ];
+    }
 
     const complaints = await Complaint.find(query)
       .populate('complainant', COMPLAINANT_SELECT)
       .populate('assignedTo', COMPLAINANT_SELECT)
       .populate('targetUser', COMPLAINANT_SELECT)
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limitNum)
+      .skip((pageNum - 1) * limitNum);
 
     const total = await Complaint.countDocuments(query);
 
@@ -161,8 +267,8 @@ exports.getComplaints = async (req, res) => {
       success: true,
       data: complaints,
       pagination: {
-        current: page,
-        pages: Math.ceil(total / limit),
+        current: pageNum,
+        pages: Math.ceil(total / limitNum),
         total
       }
     });
@@ -250,6 +356,7 @@ exports.getComplaint = async (req, res) => {
     const complaint = await Complaint.findOne({ _id: complaintId, schoolId: school })
       .populate('complainant', COMPLAINANT_SELECT)
       .populate('assignedTo', COMPLAINANT_SELECT)
+      .populate('targetUser', COMPLAINANT_SELECT)
       .populate('responses.responder', COMPLAINANT_SELECT)
       .populate('resolution.resolvedBy', COMPLAINANT_SELECT);
 
@@ -258,6 +365,46 @@ exports.getComplaint = async (req, res) => {
         success: false,
         message: 'Complaint not found'
       });
+    }
+
+    const role = String(req.user?.role || '').toLowerCase();
+    if (role !== 'admin' && role !== 'superadmin') {
+      const actor = await resolveActor(req);
+      const allowedIds = buildSelfIds(req, actor).map((id) => String(id));
+      if (role === 'parent') {
+        const parent = await Parent.findOne({ _id: actor.id, schoolId: school })
+          .select('children')
+          .lean();
+        (parent?.children || []).forEach((cid) => allowedIds.push(String(cid)));
+      }
+      const allowedSet = new Set(allowedIds);
+      const compId = String(complaint.complainant?._id || complaint.complainant || '');
+      const targetId = String(complaint.targetUser?._id || complaint.targetUser || '');
+      const assignedId = String(complaint.assignedTo?._id || complaint.assignedTo || '');
+      let isParticipant =
+        allowedSet.has(compId) ||
+        allowedSet.has(targetId) ||
+        allowedSet.has(assignedId);
+
+      if (
+        !isParticipant &&
+        (role === 'teacher' || role === 'staff') &&
+        !targetId &&
+        !assignedId &&
+        Array.isArray(complaint.sendTo) &&
+        complaint.sendTo.some((s) => /teacher/i.test(String(s)))
+      ) {
+        const selfIds = buildSelfIds(req, actor);
+        const classStudentIds = await getClassTeacherStudentIds(school, selfIds);
+        isParticipant = classStudentIds.some((sid) => String(sid) === compId);
+      }
+
+      if (!isParticipant) {
+        return res.status(403).json({
+          success: false,
+          message: 'You do not have permission to view this complaint.',
+        });
+      }
     }
 
     // The viewer is the session, not a query parameter.

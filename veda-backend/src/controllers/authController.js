@@ -1,10 +1,14 @@
-const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 
 const User = require("../models/User");
 const RolePermission = require("../models/RolePermission");
+const {
+  buildAccessToken,
+  issueRefreshToken,
+  startActiveSession,
+} = require("../utils/authTokens");
 const {
   flattenPlatformPermissions,
   findPlatformAdminByEmployeeId,
@@ -15,6 +19,11 @@ const {
   registerWithEmail,
   buildOnboardingSessionPayload,
 } = require("../services/onboardingAuthSessionService");
+const {
+  escapeRegex,
+  normalizeEmail,
+  findUserByEmail,
+} = require("../utils/emailUtils");
 
 const PASSWORD_MIN_LENGTH = 8;
 
@@ -146,11 +155,8 @@ exports.login = async (req, res) => {
       });
     }
 
-    // 3️⃣ Find user
-    let user = await User.findOne({ email: loginId }).populate("roleId");
-    if (!user && loginId.includes("@")) {
-      user = await User.findOne({ email: loginId.toLowerCase() }).populate("roleId");
-    }
+    // 3️⃣ Find user (normalize email whitespace & casing consistently)
+    let user = await findUserByEmail(User, loginId, "roleId");
 
     if (!user) {
       const platformAdmin = await findPlatformAdminByEmployeeId(loginId);
@@ -348,13 +354,26 @@ exports.login = async (req, res) => {
       if (!user) {
         // --- STAFF FALLBACK ---
         const Staff = require("../modules/staff/staffModels");
-        const staff = await Staff.findOne({
+        const staffExactRegex = new RegExp(`^${escapeRegex(loginId)}$`, "i");
+        const staffMatches = await Staff.find({
           $or: [
-            { "personalInfo.staffId": loginId },
-            { "personalInfo.username": loginId },
-            { "personalInfo.email": loginId }
+            { "personalInfo.staffId": staffExactRegex },
+            { "personalInfo.username": staffExactRegex },
+            { "personalInfo.email": staffExactRegex }
           ]
         });
+
+        const distinctStaffSchools = new Set(
+          staffMatches.map((m) => (m.schoolId ? String(m.schoolId) : ""))
+        );
+        if (distinctStaffSchools.size > 1) {
+          return res.status(409).json({
+            message:
+              "This login ID is not unique - it is used by staff in more than one school. Log in with your email address.",
+          });
+        }
+
+        const staff = staffMatches[0] || null;
 
         if (staff) {
           const normalizedStaffRole = (staff.personalInfo?.role || "").toLowerCase();
@@ -423,10 +442,7 @@ exports.login = async (req, res) => {
       }
     }
 
-    console.log("USER FOUND:", user);
-
     if (!user) {
-      console.log("USER NOT FOUND");
       return res.status(401).json({
         message: "Invalid credentials"
       });
@@ -434,10 +450,7 @@ exports.login = async (req, res) => {
 
     const isMatch = await bcrypt.compare(password, user.password);
 
-    console.log("PASSWORD MATCH:", isMatch);
-
     if (!isMatch) {
-      console.log("PASSWORD WRONG");
       if (user.authProvider === "google") {
         return res.status(401).json({
           message:
@@ -456,7 +469,6 @@ exports.login = async (req, res) => {
 
     // 4️⃣ Verify selected role matches the user's role
     if (normalizedRole !== normalizedSelectedRole) {
-      console.log(`ROLE MISMATCH: account role=${normalizedRole}, selected role=${normalizedSelectedRole}`);
       return res.status(401).json({
         message: "The selected role does not match this account.",
       });
@@ -475,14 +487,16 @@ exports.login = async (req, res) => {
       });
     }
 
-    console.log("ROLE:", roleName);
-
     let permissions = [];
     let platformPermissions = null;
+    let platformPermissionsVersion = null;
+    let platformPermissionsUpdatedAt = null;
     let platformAdminProfile = null;
 
     if (normalizedRole === "admin" && adminCheck?.platformAdmin) {
       platformPermissions = adminCheck.platformAdmin.permissions || [];
+      platformPermissionsVersion = Number(adminCheck.platformAdmin.permissionsVersion || 0);
+      platformPermissionsUpdatedAt = adminCheck.platformAdmin.permissionsUpdatedAt || null;
       platformAdminProfile = {
         adminType: adminCheck.platformAdmin.adminType,
         employeeId: adminCheck.platformAdmin.employeeId,
@@ -499,58 +513,24 @@ exports.login = async (req, res) => {
       permissions = rolePermissions.map((rp) => rp.permissionId.name);
     }
 
-    console.log("PERMISSIONS:", permissions);
-
-    const sessionId = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString("hex");
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-
-    const token = jwt.sign(
-      {
-        userId: user._id,
-        role: roleName,
-        refId: user.refId,
-        // Informational only. authMiddleware re-resolves schoolId from the user
-        // document on every request, so the token is never the authority.
-        schoolId: user.schoolId || null,
-        sessionId,
-      },
-      process.env.JWT_SECRET || "fallback_secret_key",
-      { expiresIn: "7d" }
-    );
-
-    const newSession = {
-      sessionId,
-      token,
-      createdAt: new Date(),
-      expiresAt,
+    const session = await startActiveSession(user, {
       device: req.headers["user-agent"] || "Unknown",
       ip: req.ip || req.connection?.remoteAddress || null,
+    });
+
+    const token = buildAccessToken(user, session.sessionId);
+
+    const refreshResult = await issueRefreshToken(user._id, session.sessionId);
+    const refreshPayload = {
+      refreshToken: refreshResult.refreshToken,
+      refreshTokenExpiresAt: refreshResult.refreshTokenExpiresAt,
     };
 
-    // Replace the previous active session with the new session
-    await User.findByIdAndUpdate(
-      user._id,
-      {
-        $set: {
-          lastLogin: new Date(),
-          activeSession: newSession,
-        },
-      },
-      { new: true }
-    );
-
-    const { issueRefreshToken } = require("../utils/authTokens");
-    let refreshPayload = {};
-    try {
-      const refreshResult = await issueRefreshToken(user._id);
-      refreshPayload = {
-        refreshToken: refreshResult.refreshToken,
-        refreshTokenExpiresAt: refreshResult.refreshTokenExpiresAt,
-      };
-    } catch (refreshErr) {
-      console.error("Failed to issue refresh token on login:", refreshErr);
-    }
-
+    const { getSchoolModuleEntitlements } = require("../services/schoolEntitlementService");
+    const schoolEntitlements =
+      normalizedRole === "superadmin"
+        ? null
+        : await getSchoolModuleEntitlements(user.schoolId);
     const response = {
       success: true,
       token,
@@ -558,6 +538,9 @@ exports.login = async (req, res) => {
       role: roleName,
       permissions,
       platformPermissions,
+      platformPermissionsVersion,
+      platformPermissionsUpdatedAt,
+      schoolEntitlements,
       user: {
         _id: user._id,
         name: user.name,
@@ -574,8 +557,8 @@ exports.login = async (req, res) => {
 
     if (normalizedRole === "admin") {
       try {
-        const session = await buildOnboardingSessionPayload(user._id);
-        Object.assign(response, session);
+        const onboardingSession = await buildOnboardingSessionPayload(user._id);
+        Object.assign(response, onboardingSession);
       } catch (sessionError) {
         console.error("onboarding session load error:", sessionError);
       }
@@ -601,36 +584,42 @@ exports.logout = async (req, res) => {
     if (!userId && req.headers.authorization?.startsWith("Bearer ")) {
       try {
         const token = req.headers.authorization.split(" ")[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || "fallback_secret_key");
+        const decoded = jwt.verify(
+          token,
+          process.env.JWT_SECRET || "fallback_secret_key",
+          { ignoreExpiration: true }
+        );
         userId = decoded?.userId;
         sessionId = decoded?.sessionId;
       } catch (e) {
-        // Token might already be expired or invalid
+        // Invalid or malformed token: nothing safe to revoke.
       }
     }
 
     if (userId) {
+      const RefreshToken = require("../models/RefreshToken");
+      const revokedAt = new Date();
+
       if (sessionId) {
-        // Only clear if the session being logged out matches the active session
+        await RefreshToken.updateMany(
+          { userId, sessionId, revokedAt: null },
+          { $set: { revokedAt } }
+        );
+
         await User.updateOne(
           { _id: userId, "activeSession.sessionId": sessionId },
           { $set: { activeSession: null } }
         );
-      } else {
-        // Legacy fallback
-        await User.updateOne(
-          { _id: userId },
-          { $set: { activeSession: null } }
-        );
       }
 
-      // Also revoke refresh tokens if refreshToken was sent in body
       const refreshToken = req.body?.refreshToken;
-      if (refreshToken && refreshToken.includes(".")) {
+      if (refreshToken && typeof refreshToken === "string" && refreshToken.includes(".")) {
         const [tokenId] = refreshToken.split(".");
-        const RefreshToken = require("../models/RefreshToken");
         if (mongoose.isValidObjectId(tokenId)) {
-          await RefreshToken.updateOne({ _id: tokenId }, { $set: { revokedAt: new Date() } });
+          await RefreshToken.updateOne(
+            { _id: tokenId, userId },
+            { $set: { revokedAt } }
+          );
         }
       }
     }
@@ -663,8 +652,10 @@ exports.refreshToken = async (req, res) => {
     return res.json({
       success: true,
       token: result.token,
+      sessionId: result.sessionId,
       refreshToken: result.refreshToken,
       refreshTokenExpiresAt: result.refreshTokenExpiresAt,
+      schoolEntitlements: result.schoolEntitlements,
       user: result.user,
     });
   } catch (error) {
@@ -776,6 +767,65 @@ exports.changePassword = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to update password",
+    });
+  }
+};
+
+exports.getMyEntitlements = async (req, res) => {
+  try {
+    const normRole = String(req.user?.role || "").toLowerCase();
+    if (normRole === "superadmin") {
+      return res.json({
+        success: true,
+        role: normRole,
+        schoolEntitlements: null,
+        platformPermissions: null,
+        platformPermissionsVersion: null,
+        platformPermissionsUpdatedAt: null,
+      });
+    }
+
+    const { getSchoolModuleEntitlements } = require("../services/schoolEntitlementService");
+    const schoolEntitlements = await getSchoolModuleEntitlements(req.user?.schoolId);
+
+    return res.json({
+      success: true,
+      role: normRole,
+      schoolEntitlements,
+      platformPermissions:
+        normRole === "admin" ? req.user?.platformPermissions || [] : null,
+      platformPermissionsVersion:
+        normRole === "admin" ? req.user?.platformPermissionsVersion ?? 0 : null,
+      platformPermissionsUpdatedAt:
+        normRole === "admin" ? req.user?.platformPermissionsUpdatedAt || null : null,
+    });
+  } catch (error) {
+    console.error("getMyEntitlements error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to resolve module entitlements",
+    });
+  }
+};
+
+exports.getAccessRevision = async (req, res) => {
+  try {
+    const normRole = String(req.user?.role || "").toLowerCase();
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+      success: true,
+      role: normRole,
+      platformPermissionsVersion:
+        normRole === "admin" ? req.user?.platformPermissionsVersion ?? 0 : null,
+      platformPermissionsUpdatedAt:
+        normRole === "admin" ? req.user?.platformPermissionsUpdatedAt || null : null,
+    });
+  } catch (error) {
+    console.error("getAccessRevision error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to resolve access revision",
     });
   }
 };

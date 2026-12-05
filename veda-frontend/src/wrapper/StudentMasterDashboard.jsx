@@ -1,7 +1,9 @@
+import { getAuthToken, getStoredUser } from "../utils/authStorage";
 import React, { useState, useEffect } from "react";
 import api from "../services/apiClient";
 import config from "../config";
 import { Link } from "react-router-dom";
+import { useAccess } from "../access/useAccess";
 import {
   FiBookOpen,
   FiClipboard,
@@ -35,21 +37,25 @@ const defaultStats = {
 };
 
 export default function StudentMasterDashboard() {
+  const { canViewModule } = useAccess();
   const [stats, setStats] = useState(defaultStats);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const canCalendar = canViewModule("calendar");
+  const canCommunication = canViewModule("communication");
+  const canSis = canViewModule("sis");
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const user = JSON.parse(localStorage.getItem("user"));
+        const user = getStoredUser();
         const studentId = user?.refId || user?._id;
         if (!studentId) {
           setError("Student account not found. Please log in again.");
           setLoading(false);
           return;
         }
-        const token = localStorage.getItem("token");
+        const token = getAuthToken();
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
         const res = await api.get(
           `${config.API_BASE_URL}/students/${studentId}/dashboard-stats`,
@@ -183,40 +189,48 @@ export default function StudentMasterDashboard() {
         </Card>
 
         {/* Upcoming Events */}
-        <Card title="Upcoming Events">
-          {upcomingEvents.length > 0 ? (
-            upcomingEvents.map((item) => (
-              <List
-                key={item.id}
-                title={item.title}
-                meta={item.date ? `${item.type} • ${formatDate(item.date)}` : item.type}
-              />
-            ))
-          ) : (
-            <p className="text-gray-400 text-sm">No upcoming events.</p>
-          )}
-        </Card>
+        {canCalendar && (
+          <Card title="Upcoming Events">
+            {upcomingEvents.length > 0 ? (
+              upcomingEvents.map((item) => (
+                <List
+                  key={item.id}
+                  title={item.title}
+                  meta={item.date ? `${item.type} • ${formatDate(item.date)}` : item.type}
+                />
+              ))
+            ) : (
+              <p className="text-gray-400 text-sm">No upcoming events.</p>
+            )}
+          </Card>
+        )}
       </div>
 
       {/* ===== COMMUNICATION + CALENDAR ===== */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <DashboardLink
-          title="Student SIS"
-          desc="Grades, Attendance & Classes"
-          to="/student"
-        />
+        {canSis && (
+          <DashboardLink
+            title="Student SIS"
+            desc="Grades, Attendance & Classes"
+            to="/student"
+          />
+        )}
 
-        <DashboardLink
-          title="Student Communication"
-          desc="Messages, Notices & Complaints"
-          to="/student/communication"
-        />
+        {canCommunication && (
+          <DashboardLink
+            title="Student Communication"
+            desc="Messages, Notices & Complaints"
+            to="/student/communication"
+          />
+        )}
 
-        <DashboardLink
-          title="Academic Calendar"
-          desc="View school events & schedules"
-          to="/student/calendar"
-        />
+        {canCalendar && (
+          <DashboardLink
+            title="Academic Calendar"
+            desc="View school events & schedules"
+            to="/student/calendar"
+          />
+        )}
       </div>
     </div>
   );

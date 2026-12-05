@@ -6,6 +6,7 @@ import { FiPlus, FiUpload, FiSearch, FiTrash2, FiEdit, FiDownload, FiChevronDown
 import HelpInfo from "../components/HelpInfo";
 import { toastBannerClassName } from "../utils/toastMessageStyle";
 import api from "../services/apiClient";
+import { useAccess } from "../access/useAccess";
 import ProfileAvatar from "../components/ProfileAvatar";
 import Pagination from "../components/common/Pagination";
 import { getParentProfilePath } from "../utils/navigationHelper";
@@ -24,6 +25,10 @@ export default function Parents() {
   const [search, setSearch] = useState("");
   const [filterRole, setFilterRole] = useState("");
   const [showOptions, setShowOptions] = useState(false);
+  const { can } = useAccess();
+  const canCreateParent = can("create", "students") || can("create", "sis");
+  const canEditParent = can("edit", "students") || can("edit", "sis");
+  const canDeleteParent = can("delete", "students") || can("delete", "sis");
   const [showBulkActions, setShowBulkActions] = useState(false);
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
@@ -210,8 +215,10 @@ export default function Parents() {
       setTimeout(() => setSuccessMsg(""), 3000);
     } catch (err) {
       console.error("Error adding parent:", err);
-      setSuccessMsg("Failed to add parent ❌");
-      setTimeout(() => setSuccessMsg(""), 3000);
+      const message =
+        err.response?.data?.message || "Failed to add parent ❌";
+      setSuccessMsg(message);
+      setTimeout(() => setSuccessMsg(""), 5000);
     }
   };
 
@@ -552,51 +559,55 @@ Sections:
                       Export Excel
                     </button>
 
-                    <button
-                      onClick={handleBulkDelete}
-                      className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
-                    >
-                      <FiTrash2 className="text-sm" />
-                      Delete
-                    </button>
+                    {canDeleteParent && (
+                      <button
+                        onClick={handleBulkDelete}
+                        className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
+                      >
+                        <FiTrash2 className="text-sm" />
+                        Delete
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             </div>
 
             {/* Add Parent */}
-            <div className="ml-auto relative" ref={dropdownRef}>
-              <button
-                onClick={() => setShowOptions(!showOptions)}
-                className="bg-blue-600 text-white px-4 py-2 rounded-md flex items-center gap-1"
-              >
-                <FiPlus /> Add Parent
-              </button>
+            {canCreateParent && (
+              <div className="ml-auto relative" ref={dropdownRef}>
+                <button
+                  onClick={() => setShowOptions(!showOptions)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-md flex items-center gap-1"
+                >
+                  <FiPlus /> Add Parent
+                </button>
 
-              {showOptions && (
-                <div className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-20 text-sm">
-                  <button
-                    onClick={() => {
-                      setShowForm(true);
-                      setShowOptions(false);
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100"
-                  >
-                    <FiPlus className="inline-block mr-2" /> Add Manually
-                  </button>
+                {showOptions && (
+                  <div className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-20 text-sm">
+                    <button
+                      onClick={() => {
+                        setShowForm(true);
+                        setShowOptions(false);
+                      }}
+                      className="block w-full text-left px-4 py-2 hover:bg-gray-100"
+                    >
+                      <FiPlus className="inline-block mr-2" /> Add Manually
+                    </button>
 
-                  <label className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer">
-                    <FiUpload className="inline-block mr-2" /> Import Excel
-                    <input
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      onChange={handleImport}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
+                    <label className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer">
+                      <FiUpload className="inline-block mr-2" /> Import Excel
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleImport}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="-mx-3 overflow-x-auto rounded-md border border-gray-100 px-3 sm:mx-0 sm:border-0 sm:px-0">
@@ -669,13 +680,15 @@ Sections:
                       >
                         <FiSearch />
                       </button>
-                      <button
-                        className="text-red-500 ml-2"
-                        onClick={() => handleDelete(p._id)}
-                        title="Delete"
-                      >
-                        <FiTrash2 />
-                      </button>
+                      {canDeleteParent && (
+                        <button
+                          className="text-red-500 ml-2"
+                          onClick={() => handleDelete(p._id)}
+                          title="Delete"
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -818,31 +831,35 @@ Sections:
                         </div>
                       </td>
                       <td className="p-2 border">
-                        <button
-                          className="text-blue-500"
-                          onClick={() => {
-                            setEditingPassword(p);
-                            setShowPasswordModal(true);
-                          }}
-                          title="Edit"
-                        >
-                          <FiEdit />
-                        </button>
-                        <button
-                          className="text-red-500 ml-2"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Are you sure you want to delete this login?"
-                              )
-                            ) {
-                              handleDelete(p._id);
-                            }
-                          }}
-                          title="Delete"
-                        >
-                          <FiTrash2 />
-                        </button>
+                        {canEditParent && (
+                          <button
+                            className="text-blue-500"
+                            onClick={() => {
+                              setEditingPassword(p);
+                              setShowPasswordModal(true);
+                            }}
+                            title="Edit"
+                          >
+                            <FiEdit />
+                          </button>
+                        )}
+                        {canDeleteParent && (
+                          <button
+                            className="text-red-500 ml-2"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  "Are you sure you want to delete this login?"
+                                )
+                              ) {
+                                handleDelete(p._id);
+                              }
+                            }}
+                            title="Delete"
+                          >
+                            <FiTrash2 />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -914,6 +931,7 @@ Sections:
               />
               <p className="text-xs text-gray-500 -mt-1">
                 Copy the Student ID from the Students list. Separate multiple with commas.
+                A student can only be linked to one parent.
               </p>
               <select name="role" className="border px-3 py-2 w-full rounded">
                 <option value="Primary Guardian">Primary Guardian</option>

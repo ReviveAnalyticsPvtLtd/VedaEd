@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAccess } from "../access/useAccess";
 import {
   FiBookOpen,
   FiMessageCircle,
@@ -8,10 +9,12 @@ import {
   FiTruck,
   FiSettings,
 } from "react-icons/fi";
+import SidebarProfile from "../components/common/SidebarProfile";
 
 const MODULES = [
   {
     name: "Teacher SIS",
+    moduleKey: "sis",
     icon: <FiBookOpen />,
     subs: [
       { label: "Dashboard", path: "/teacher" },
@@ -26,6 +29,7 @@ const MODULES = [
   },
   {
     name: "Communication",
+    moduleKey: "communication",
     icon: <FiMessageCircle />,
     subs: [
       { label: "Logs", path: "/teacher-communication/logs" },
@@ -36,6 +40,7 @@ const MODULES = [
   },
   {
     name: "Calendar",
+    moduleKey: "calendar",
     icon: <FiCalendar />,
     subs: [
       { label: "My Calendar", path: "/teacher/calendar" },
@@ -44,6 +49,7 @@ const MODULES = [
    /* ================= FLEET MANAGER ================= */
   {
     name: "Fleet Manager",
+    moduleKey: "transport",
     icon: <FiTruck />,
     subs: [
       { label: "Dashboard", path: "/fleet" },
@@ -61,6 +67,23 @@ export default function StaffSidebar() {
   const [open, setOpen] = useState(null);
   const navigate = useNavigate();
    const [settingsOpen, setSettingsOpen] = useState(false);
+  const { canViewModule } = useAccess();
+
+  const visibleModules = useMemo(
+    () =>
+      MODULES.filter((mod) => canViewModule(mod.moduleKey || mod.name)).map((mod) => {
+        if (mod.moduleKey !== "sis") return mod;
+        return {
+          ...mod,
+          subs: mod.subs.filter((s) => {
+            if (s.path === "/teacher/exams") return canViewModule("exams");
+            if (s.path === "/teacher/gradebook") return canViewModule("gradebook");
+            return true;
+          }),
+        };
+      }),
+    [canViewModule]
+  );
 
   return (
     <aside className="w-64 bg-white shadow-md overflow-y-auto pt-16">
@@ -81,7 +104,7 @@ export default function StaffSidebar() {
       </div>
 
       {/* Modules */}
-      {MODULES.map((mod) => (
+      {visibleModules.map((mod) => (
         <div key={mod.name}>
           <div
             className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-indigo-50"
@@ -140,17 +163,7 @@ export default function StaffSidebar() {
           </div>
         )}
       
-        <div className="mt-4">
-          <div className="p-3 bg-gray-50 rounded-lg">
-            <div className="text-sm font-medium">
-              Teacher 
-            </div>
-      
-            <div className="text-xs text-gray-500">
-              VEDAED ERP
-            </div>
-          </div>
-        </div>
+        <SidebarProfile isSidebarOpen={true} role="teacher" />
       </div>
     </aside>
   );

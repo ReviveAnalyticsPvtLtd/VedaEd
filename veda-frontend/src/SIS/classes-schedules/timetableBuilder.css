@@ -18,12 +18,12 @@
   --amber: #b45309;
   --amber-soft: #fef3c7;
 
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   background: var(--bg);
-  font-family: Inter, Segoe UI, Arial, sans-serif;
+  font-family: inherit;
   color: var(--text);
-  font-size: 13px;
-  padding: 2px 4px 16px;
+  font-size: 14px;
+  padding: 0;
   border-radius: 8px;
 }
 
@@ -84,17 +84,20 @@
 }
 
 .ttb .btn {
-  border: 1px solid #cfd5df;
+  border: 1px solid #d1d5db;
   background: #fff;
-  color: #273142;
+  color: #374151;
   border-radius: 6px;
-  padding: 9px 14px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
-  line-height: 1.2;
+  line-height: 1.25;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .ttb .btn:hover {
-  background: #f8f9fb;
+  background: #f9fafb;
 }
 
 .ttb .btn.primary {
@@ -119,8 +122,8 @@
 }
 
 .ttb .btn.sm {
-  padding: 7px 10px;
-  font-size: 12px;
+  padding: 6px 12px;
+  font-size: 13px;
 }
 
 .ttb .btn:disabled {
@@ -139,30 +142,33 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .ttb .card-head {
-  padding: 12px 14px;
-  border-bottom: 1px solid #edf0f4;
+  padding: 12px 16px;
+  border-bottom: 1px solid #e5e7eb;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .ttb .card-head h2 {
-  font-size: 14px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f2937;
   margin: 0;
 }
 
 .ttb .card-body {
-  padding: 14px;
+  padding: 14px 16px;
 }
 
 .ttb .grid {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 
 .ttb .filters {
@@ -171,8 +177,8 @@
 
 .ttb label {
   display: block;
-  font-size: 12px;
-  color: #323844;
+  font-size: 14px;
+  color: #374151;
   font-weight: 500;
   margin-bottom: 6px;
 }
@@ -180,13 +186,14 @@
 .ttb select,
 .ttb input {
   width: 100%;
-  height: 36px;
-  border: 1px solid #d8dde6;
+  height: 38px;
+  border: 1px solid #d1d5db;
   border-radius: 6px;
   background: #fff;
-  padding: 0 10px;
+  padding: 0 12px;
+  font-size: 14px;
   outline: none;
-  color: inherit;
+  color: #1f2937;
 }
 
 .ttb input::placeholder {
@@ -481,12 +488,13 @@
 }
 
 .ttb .tt th {
-  background: #fafbfc;
-  color: #4d5564;
-  font-size: 11px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
   text-align: center;
-  padding: 9px;
-  border: 1px solid #e6e9ef;
+  padding: 10px 8px;
+  border: 1px solid #e5e7eb;
 }
 
 .ttb .tt th:first-child {
@@ -778,7 +786,7 @@
   color: var(--muted);
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1024px) {
   .ttb .filters,
   .ttb .setup-grid,
   .ttb .copy-grid,
@@ -787,13 +795,16 @@
   }
 }
 
-@media (max-width: 650px) {
+@media (max-width: 768px) {
   .ttb .filters,
   .ttb .setup-grid,
   .ttb .copy-grid,
   .ttb .choice-grid,
   .ttb .metrics {
     grid-template-columns: 1fr;
+  }
+  .ttb .context {
+    flex-wrap: wrap;
   }
   .ttb .page {
     padding: 10px;

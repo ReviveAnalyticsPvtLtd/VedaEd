@@ -41,6 +41,14 @@ const NoticeSchema = new Schema(
       enum: ['Teacher', 'Staff', 'Admin'],
       required: true
     },
+    senderName: {
+      type: String,
+      trim: true
+    },
+    senderRole: {
+      type: String,
+      trim: true
+    },
     category: {
       type: String,
       enum: ['general', 'academic', 'exam', 'event', 'emergency', 'maintenance'],

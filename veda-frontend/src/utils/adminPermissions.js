@@ -1,7 +1,10 @@
+import { getStoredPlatformPermissions as readStoredPlatformPermissions } from "../utils/authStorage";
+
 const MODULE_PERMISSION_KEYS = {
   "Admin SIS": ["sis", "students"],
   Communication: ["communication"],
   "Admin Calendar": ["calendar"],
+  "Admin Fees": ["fees"],
   "HR Module": ["hr"],
   Receptionist: ["admission"],
   Admission: ["admission"],
@@ -10,17 +13,30 @@ const MODULE_PERMISSION_KEYS = {
 };
 
 export const getStoredPlatformPermissions = () => {
+  const stored = readStoredPlatformPermissions();
+  return Array.isArray(stored) ? stored : [];
+};
+
+const getStoredSchoolEntitlements = () => {
   try {
-    const raw = localStorage.getItem("platformPermissions");
-    return raw ? JSON.parse(raw) : [];
+    const raw = localStorage.getItem("schoolEntitlements");
+    return raw ? JSON.parse(raw) : null;
   } catch {
-    return [];
+    return null;
   }
 };
 
 export const canViewModule = (moduleName, platformPermissions) => {
+  const role = String(localStorage.getItem("role") || "").toLowerCase();
+  if (role === "superadmin") return true;
+
   const keys = MODULE_PERMISSION_KEYS[moduleName];
   if (!keys?.length) return true;
+
+  const ent = getStoredSchoolEntitlements();
+  if (!ent || typeof ent !== "object") return false;
+  const entitled = keys.some((k) => ent[k] === true);
+  if (!entitled) return false;
 
   const rows = platformPermissions || getStoredPlatformPermissions();
   if (!rows.length) return false;
@@ -34,6 +50,9 @@ export const canViewModule = (moduleName, platformPermissions) => {
 };
 
 export const filterModulesByPermission = (modules, platformPermissions) => {
+  const role = String(localStorage.getItem("role") || "").toLowerCase();
+  if (role === "superadmin") return modules;
+
   const rows = platformPermissions || getStoredPlatformPermissions();
   if (!rows.length) return [];
   return modules.filter((mod) => canViewModule(mod.name, rows));

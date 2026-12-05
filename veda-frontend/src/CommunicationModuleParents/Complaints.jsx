@@ -1,3 +1,4 @@
+import { getStoredUserJSON } from "../utils/authStorage";
 import { useMemo, useState, useEffect } from "react";
 import {
   FiAlertTriangle,
@@ -55,7 +56,7 @@ export default function ParentComplaints() {
 
   // Load User
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
+    const storedUser = getStoredUserJSON();
     if (storedUser) {
         try {
             setUser(JSON.parse(storedUser));
@@ -66,8 +67,9 @@ export default function ParentComplaints() {
   // Fetch Data
   const fetchComplaints = async () => {
     if(!user) return;
+    const pId = user.refId || user._id;
     try {
-        const response = await complaintAPI.getUserComplaints(user._id, user.role || 'Parent');
+        const response = await complaintAPI.getUserComplaints(pId, user.role || 'Parent');
         const data = response.data || [];
         
         const mapped = data.map(c => ({
@@ -128,7 +130,7 @@ export default function ParentComplaints() {
         const fullDescription = `[Student: ${formData.studentName}, Class: ${formData.classSection}]\n${formData.description}`;
 
         const payload = {
-            complainant: user._id,
+            complainant: user.refId || user._id,
             complainantModel: user.role || 'Parent',
             subject: formData.subject,
             description: fullDescription,
@@ -163,22 +165,20 @@ export default function ParentComplaints() {
   return (
     <div className="space-y-4">
      <div className="flex justify-between items-center mb-4">
-             <h2 className="text-2xl font-bold">Parents Complaints</h2>
+             <div>
+               <h2 className="text-2xl font-bold">Parents Complaints</h2>
+               <p className="text-sm text-gray-500">
+                 Submit a complaint regarding your child and monitor status progress (Submitted → Under Review → Resolved).
+               </p>
+             </div>
              <HelpInfo
-               title="Parent Messages Help"
-               description={`Page Description: View message summaries delivered to you as a parent. Track which teacher/admin sent the update and read message content inside the overview.
-     
-     
-     9.1 Parent Messaging Overview
-     
-     Single-tab layout that highlights the latest communications for your children.
-     
-     Sections:
-     - Breadcrumb & Header: Confirms you are viewing the Messages overview
-     - Overview Tab: Cards/lists showing message subject, sender, channel, and time
-     - Detail Drawer/Preview: Click entries to read the full message content (component driven)
-     - Status Pills: Visual indicators for unread/read or important notices
-     - Search/Filter Controls: Located inside the overview to narrow messages by child or category`}
+               title="Parent Complaints Help"
+               description={`Page Description: Submit complaints related to academics, facilities, or student support and track their resolution status in one place.
+
+Sections:
+- Summary Cards: Shows total submitted complaints, awaiting response, resolved, and high/urgent items
+- Submit a New Complaint: Enter student details, category, priority, and description to raise a concern
+- Complaint History & Status Filters: Filter submitted complaints by All, Submitted, Under Review, or Resolved`}
              />
            </div>
      

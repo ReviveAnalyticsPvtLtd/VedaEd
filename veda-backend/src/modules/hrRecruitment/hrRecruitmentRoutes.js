@@ -3,12 +3,21 @@ const router = express.Router();
 const hrRecruitmentController = require("./hrRecruitmentController");
 const authMiddleware = require("../../middleware/authMiddleware");
 const requireSchoolContext = require("../../middleware/requireSchoolContext");
+const {
+    requireModuleEntitlement,
+    requireModulePermission,
+} = require("../../middleware/permissionMiddleware");
 const multer = require("multer");
 
 // Vacancies, applications, interview scorecards and recruitment dashboard
 // figures are all school-owned. Require an authenticated session for the router.
 router.use(authMiddleware);
 router.use(requireSchoolContext);
+router.use(requireModuleEntitlement("hr"));
+
+const canView = requireModulePermission("hr", "view");
+const canCreate = requireModulePermission("hr", "create");
+const canEdit = requireModulePermission("hr", "edit");
 
 // Configure Multer for basic file uploads (resumes, documents)
 const storage = multer.diskStorage({
@@ -22,16 +31,17 @@ const storage = multer.diskStorage({
 const upload = multer({ storage });
 
 // Dashboard
-router.get("/dashboard", hrRecruitmentController.getDashboardStats);
+router.get("/dashboard", canView, hrRecruitmentController.getDashboardStats);
 
 // Vacancies
-router.post("/vacancies", hrRecruitmentController.createVacancy);
-router.get("/vacancies", hrRecruitmentController.getVacancies);
-router.put("/vacancies/:id", hrRecruitmentController.updateVacancy);
+router.post("/vacancies", canCreate, hrRecruitmentController.createVacancy);
+router.get("/vacancies", canView, hrRecruitmentController.getVacancies);
+router.put("/vacancies/:id", canEdit, hrRecruitmentController.updateVacancy);
 
 // Applications
 router.post(
     "/applications",
+    canCreate,
     upload.fields([
         { name: "resume", maxCount: 1 },
         { name: "aadhaar", maxCount: 1 },
@@ -50,9 +60,9 @@ router.post(
     },
     hrRecruitmentController.createApplication
 );
-router.get("/applications", hrRecruitmentController.getApplications);
-router.put("/applications/:id/status", hrRecruitmentController.updateApplicationStatus);
-router.put("/applications/:id/training", hrRecruitmentController.updateTrainingStatus);
+router.get("/applications", canView, hrRecruitmentController.getApplications);
+router.put("/applications/:id/status", canEdit, hrRecruitmentController.updateApplicationStatus);
+router.put("/applications/:id/training", canEdit, hrRecruitmentController.updateTrainingStatus);
 // Converting an applicant creates a real User and Staff account inside a
 // specific school, so it additionally requires an authoritative school context.
 // authMiddleware resolves schoolId from the session's user document; a value
@@ -60,12 +70,13 @@ router.put("/applications/:id/training", hrRecruitmentController.updateTrainingS
 router.post(
     "/applications/:id/convert",
     requireSchoolContext,
+    canEdit,
     hrRecruitmentController.convertToEmployee
 );
 
 // Interviews
-router.post("/applications/:applicationId/interviews", hrRecruitmentController.scheduleInterview);
-router.get("/interviews", hrRecruitmentController.getInterviews);
-router.put("/interviews/:id", hrRecruitmentController.submitInterviewScore);
+router.post("/applications/:applicationId/interviews", canEdit, hrRecruitmentController.scheduleInterview);
+router.get("/interviews", canView, hrRecruitmentController.getInterviews);
+router.put("/interviews/:id", canEdit, hrRecruitmentController.submitInterviewScore);
 
 module.exports = router;

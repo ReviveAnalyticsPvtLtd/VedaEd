@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "../../services/apiClient";
+import { useAccess } from "../../access/useAccess";
 import "./timetableBuilder.css";
 
 const DAY_DEFS = [
@@ -198,6 +199,9 @@ const TimetableBuilder = () => {
   const [criteriaSection, setCriteriaSection] = useState("");
 
   const [header, setHeader] = useState(null);
+  const { can } = useAccess();
+  const canCreateTimetable = can("create", "sis");
+  const canEditTimetable = can("edit", "sis");
   const [loadingHeader, setLoadingHeader] = useState(false);
   const [headerError, setHeaderError] = useState("");
 
@@ -2561,9 +2565,11 @@ const TimetableBuilder = () => {
               {clsName || "This class"} - Section {secName || "-"} has no
               timetable{yearLabel ? ` for ${yearLabel}` : ""}.
             </p>
-            <button className="btn primary" onClick={startCreateChoice}>
-              + Add Timetable
-            </button>
+            {canCreateTimetable && (
+              <button className="btn primary" onClick={startCreateChoice}>
+                + Add Timetable
+              </button>
+            )}
           </div>
         </div>
       );
@@ -2592,12 +2598,16 @@ const TimetableBuilder = () => {
             <h2>Weekly Timetable</h2>
             <div className="actions">
               {exportMenuMarkup("view")}
-              <button className="btn sm" onClick={startCreateChoice}>
-                Copy
-              </button>
-              <button className="btn primary sm" onClick={startEditTimetable}>
-                Edit Timetable
-              </button>
+              {canCreateTimetable && (
+                <button className="btn sm" onClick={startCreateChoice}>
+                  Copy
+                </button>
+              )}
+              {canEditTimetable && (
+                <button className="btn primary sm" onClick={startEditTimetable}>
+                  Edit Timetable
+                </button>
+              )}
             </div>
           </div>
           <div className="card-body timetable-wrap">

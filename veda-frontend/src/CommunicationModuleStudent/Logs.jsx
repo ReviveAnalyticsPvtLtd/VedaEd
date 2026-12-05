@@ -1,3 +1,4 @@
+import { getStoredUser } from "../utils/authStorage";
 import React, { useEffect, useState, useMemo } from "react";
 import CommunicationAPI from "../services/communicationAPI";
 import HelpInfo from "../components/HelpInfo";
@@ -8,10 +9,14 @@ export default function Logs() {
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("all");
 
-  const [studentId, setStudentId] = useState("68c27fb96a063075c9a73ee2");
+  const [studentId, setStudentId] = useState("");
   const [studentModel, setStudentModel] = useState("Student");
 
   const fetchLogs = async (uId = studentId, uModel = studentModel) => {
+    if (!uId) {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
@@ -24,14 +29,26 @@ export default function Logs() {
       if (noticeRes.status === "rejected" && messageRes.status === "rejected") {
         setError("Failed to fetch logs");
       } else {
-        // Transform notices data to match logs format
-        const noticeLogs = (noticeRes.value?.data || []).map((notice) => ({
-          id: notice._id,
-          title: notice.title,
-          sender: notice.authorModel === "Staff" ? "Admin" : notice.authorModel,
-          channels: ["In-app"], // Default channel since we're using in-app notices
-          sentAt: notice.createdAt || notice.publishDate,
-        }));
+        // Transform notices data to match logs format using authentic sender attribution
+        const noticeLogs = (noticeRes.value?.data || []).map((notice) => {
+          const senderRole =
+            notice.senderRole ||
+            notice.author?.personalInfo?.role ||
+            (notice.authorModel === "Staff" ? "Staff" : notice.authorModel) ||
+            "Admin";
+          const senderName =
+            notice.senderName ||
+            notice.author?.personalInfo?.name ||
+            notice.author?.name ||
+            "";
+          return {
+            id: notice._id,
+            title: notice.title,
+            sender: senderName ? `${senderName} (${senderRole})` : senderRole,
+            channels: ["In-app"],
+            sentAt: notice.createdAt || notice.publishDate,
+          };
+        });
 
         // Transform messages data to match logs format
         const messageLogs = (messageRes.value?.data || []).map((msg) => ({
@@ -60,8 +77,8 @@ export default function Logs() {
   };
 
   useEffect(() => {
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
-    const uId = user.refId || user._id || "68c27fb96a063075c9a73ee2";
+    const user = getStoredUser() || {};
+    const uId = user.refId || user._id || "";
     let uModel = "Student";
     if (user.role) {
       uModel = user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase();

@@ -31,6 +31,8 @@ const platformAdminSchema = new mongoose.Schema(
     campus: { type: String, trim: true },
     scope: { type: String, trim: true },
     permissions: { type: [permissionRowSchema], default: [] },
+    permissionsVersion: { type: Number, default: 0 },
+    permissionsUpdatedAt: { type: Date },
     inviteStatus: {
       type: String,
       enum: ["pending", "sent", "accepted"],

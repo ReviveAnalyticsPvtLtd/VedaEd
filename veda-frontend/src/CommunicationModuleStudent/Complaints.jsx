@@ -1,3 +1,4 @@
+import { getStoredUserJSON } from "../utils/authStorage";
 import React, { useEffect, useState, useMemo } from "react";
 import HelpInfo from "../components/HelpInfo";
 import { FiSearch, FiPaperclip } from "react-icons/fi";
@@ -28,7 +29,7 @@ export default function Complaints() {
 
   // Load User
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
+    const storedUser = getStoredUserJSON();
     if (storedUser) {
       try {
         setUser(JSON.parse(storedUser));
@@ -79,13 +80,11 @@ export default function Complaints() {
     const uModel = user.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : "Student";
     try {
       // 1. My Complaints (Raised by me)
-      const myResponse = await complaintAPI.getUserComplaints(uId, uModel);
+      const myResponse = await complaintAPI.getUserComplaints(uId, uModel, { limit: 100 });
       setComplaints(transformComplaints(myResponse.data, user));
 
       // 2. Logs (Complaints against me)
-      // We use targetUser filter
-      // Note: Backend must support filtering by targetUser in getComplaints
-      const logsResponse = await complaintAPI.getComplaints({ targetUser: uId });
+      const logsResponse = await complaintAPI.getComplaints({ targetUser: uId, limit: 100 });
       setLogs(transformComplaints(logsResponse.data, user));
 
     } catch (error) {
@@ -100,19 +99,28 @@ export default function Complaints() {
   // Transform Backend Data to Frontend Format
   const transformComplaints = (data, currentUser) => {
     if (!Array.isArray(data)) return [];
+    const currentActorId = String(currentUser?.refId || currentUser?._id || "");
+    const nameOf = (party, fallback) =>
+      party?.personalInfo?.name ||
+      party?.personalInfo?.fullName ||
+      party?.name ||
+      fallback;
+
     return data.map(c => {
         const messages = [];
+        const complainantId = String(c.complainant?._id || c.complainant || "");
         // Initial complaint message
         messages.push({
-            by: c.complainant?._id === currentUser._id ? "You" : (c.complainant?.personalInfo?.fullName || "Unknown"),
+            by: complainantId && complainantId === currentActorId ? "You" : nameOf(c.complainant, c.complainantModel || "Unknown"),
             text: c.description,
             time: new Date(c.createdAt).toLocaleString()
         });
         // Responses
         if (c.responses) {
             c.responses.forEach(r => {
+                const responderId = String(r.responder?._id || r.responder || "");
                 messages.push({
-                    by: r.responder?._id === currentUser._id ? "You" : (r.responder?.personalInfo?.fullName || "Support"),
+                    by: responderId && responderId === currentActorId ? "You" : nameOf(r.responder, r.responderModel || "Support"),
                     text: r.response,
                     time: new Date(r.responseDate).toLocaleString()
                 });
@@ -122,8 +130,11 @@ export default function Complaints() {
         return {
             id: c._id,
             subject: c.subject,
-            sendTo: c.sendTo && c.sendTo.length > 0 ? c.sendTo[0] : (c.assignedToModel || "Admin"), // heuristic
-            receiver: c.assignedTo?.personalInfo?.fullName || c.targetUser?.personalInfo?.fullName || "Admin",
+            sendTo: c.sendTo && c.sendTo.length > 0 ? c.sendTo[0] : (c.assignedToModel || "Admin"),
+            receiver:
+              nameOf(c.assignedTo, null) ||
+              nameOf(c.targetUser, null) ||
+              (c.sendTo && c.sendTo.length > 0 ? c.sendTo.join(", ") : "Admin"),
             status: c.status,
             createdAt: new Date(c.createdAt).toLocaleString(),
             messages: messages,
@@ -145,7 +156,7 @@ export default function Complaints() {
     let currentUser = user;
     if (!currentUser) {
         // Try reloading one last time
-        const stored = localStorage.getItem("user");
+        const stored = getStoredUserJSON();
         if (stored) {
             currentUser = JSON.parse(stored);
             setUser(currentUser);
@@ -173,8 +184,8 @@ export default function Complaints() {
 
     try {
       const payload = {
-        complainant: user.refId || user._id,
-        complainantModel: user.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : "Student",
+        complainant: currentUser.refId || currentUser._id,
+        complainantModel: currentUser.role ? currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1) : "Student",
         subject: form.subject,
         description: form.message,
         category: form.category || 'academic', // default
@@ -187,7 +198,7 @@ export default function Complaints() {
 
       await complaintAPI.createComplaint(payload);
 
-      alert("Complaint submitted");
+      alert("Complaint submitted successfully.");
       setForm({
         subject: "",
         category: "",
@@ -200,7 +211,7 @@ export default function Complaints() {
       setActiveTab("my");
     } catch (error) {
       console.error("Error submitting complaint", error);
-      alert("Failed to submit complaint");
+      alert(error?.response?.data?.message || "Failed to submit complaint");
     }
   };
 
@@ -235,10 +246,15 @@ export default function Complaints() {
   return (
     <div className="p-0 m-0 min-h-screen">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold">Complaints</h2>
+        <div>
+          <h2 className="text-2xl font-bold">Complaints</h2>
+          <p className="text-sm text-gray-500">
+            Submit a concern to your teacher or school admin, track your submitted complaints (Pending → Reviewed → Resolved), or view complaints received against you.
+          </p>
+        </div>
         <HelpInfo
           title="Complaints Help"
-          description="Raise complaints, track replies, and view complaints raised against you."
+          description="Use Raise Complaint to send a concern to a teacher, principal, or admin. View responses and status updates under My Complaints, or inspect complaints assigned to your account under Received Complaints."
         />
       </div>
 
@@ -261,8 +277,8 @@ export default function Complaints() {
             {t === "raise"
               ? "Raise Complaint"
               : t === "my"
-              ? "My Complaints"
-              : "Complaint Logs"}
+              ? `My Complaints (${complaints.length})`
+              : `Received Complaints (${logs.length})`}
           </button>
         ))}
       </div>
@@ -274,7 +290,7 @@ export default function Complaints() {
     <div className="grid grid-cols-2 gap-4 mb-3">
       <div>
         <label className="font-medium text-gray-700 mb-1 block">
-          Concern Related to
+          Complaint Category
         </label>
         <select
           className="w-full border px-4 py-2 rounded"
@@ -283,7 +299,7 @@ export default function Complaints() {
             setForm({ ...form, category: e.target.value })
           }
         >
-          <option value="">Select concern options </option>
+          <option value="">Select category</option>
           <option value="academic">Academic</option>
           <option value="facility">Facility</option>
           <option value="behaviour">Behaviour</option>
@@ -292,7 +308,7 @@ export default function Complaints() {
 
       <div>
         <label className="font-medium text-gray-700 mb-1 block">
-          Concern To *
+          Send Complaint To *
         </label>
         <select
           className="w-full border px-4 py-2 rounded"
@@ -301,7 +317,7 @@ export default function Complaints() {
             setForm({ ...form, sendTo: e.target.value })
           }
         >
-          <option value="">Select recipient</option>
+          <option value="">Select recipient role</option>
           <option value="Teacher">Teacher</option>
           <option value="Principal">Principal</option>
           <option value="Admin">Admin</option>
@@ -314,7 +330,7 @@ export default function Complaints() {
     {form.sendTo === "Teacher" && (
       <div className="mb-3">
         <label className="font-medium text-gray-700 mb-1 block">
-          Select Staff
+          Select Teacher / Staff Member *
         </label>
         <select
           className="w-full border px-4 py-2 rounded"
@@ -323,24 +339,27 @@ export default function Complaints() {
             setForm({ ...form, teacherId: e.target.value })
           }
         >
-          <option value="">Choose Staff</option>
+          <option value="">Choose teacher or staff member</option>
           {teachers.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
             </option>
           ))}
         </select>
+        <p className="text-xs text-gray-500 mt-1">
+          The selected teacher will see this complaint in their Complaints inbox.
+        </p>
       </div>
     )}
 
     {/* Subject (Complaint Description ke upar, full row) */}
     <div className="mb-3">
       <label className="font-medium text-gray-700 mb-1 block">
-        Complaint Detail*
+        Complaint Subject *
       </label>
       <input
         className="w-full border px-4 py-2 rounded"
-        placeholder="Enter Complain Detail "
+        placeholder="Enter a clear, concise subject for your complaint"
         value={form.subject}
         onChange={(e) =>
           setForm({ ...form, subject: e.target.value })

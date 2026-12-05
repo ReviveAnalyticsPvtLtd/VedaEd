@@ -1,5 +1,7 @@
+import { getStoredUser } from "../utils/authStorage";
 import React, { useState, useEffect } from "react";
 import api from "../services/apiClient";
+import { useAccess } from "../access/useAccess";
 import {
   FiUsers,
   FiBookOpen,
@@ -11,6 +13,10 @@ import {
 import { Link } from "react-router-dom";
 
 export default function StaffMasterDashboard() {
+  const { canViewModule } = useAccess();
+  const canCommunication = canViewModule("communication");
+  const canCalendar = canViewModule("calendar");
+  const canSis = canViewModule("sis");
   const [stats, setStats] = useState(null);
   const [assignments, setAssignments] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
@@ -19,7 +25,7 @@ export default function StaffMasterDashboard() {
   useEffect(() => {
     const fetchDashboard = async () => {
       try {
-        const user = JSON.parse(localStorage.getItem("user"));
+        const user = getStoredUser();
         const staffId = user?.refId || user?._id;
 
         const requests = [];
@@ -28,26 +34,34 @@ export default function StaffMasterDashboard() {
             api.get(`/staff/${staffId}/dashboard-stats`)
           );
         }
-        requests.push(api.get("/assignments"));
-        requests.push(
-          api.get("/communication/notices?status=published&limit=3")
-        );
+        if (canSis) {
+          requests.push(api.get("/assignments"));
+        } else {
+          requests.push(Promise.resolve({ data: [] }));
+        }
+        if (canCommunication) {
+          requests.push(
+            api.get("/communication/notices?status=published&limit=3")
+          );
+        }
 
         const results = await Promise.allSettled(requests);
 
-        const statsRes = results[0];
-        if (statsRes.status === "fulfilled" && statsRes.value.data.success) {
+        const statsRes = staffId ? results[0] : null;
+        if (statsRes && statsRes.status === "fulfilled" && statsRes.value.data.success) {
           setStats(statsRes.value.data.stats);
         }
 
         const assignmentsIndex = staffId ? 1 : 0;
         const assignmentsRes = results[assignmentsIndex];
-        if (assignmentsRes.status === "fulfilled" && Array.isArray(assignmentsRes.value.data)) {
+        if (assignmentsRes && assignmentsRes.status === "fulfilled" && Array.isArray(assignmentsRes.value.data)) {
           setAssignments(assignmentsRes.value.data.slice(0, 3));
         }
 
-        const noticesRes = results[staffId ? 2 : 1];
+        const noticesIndex = staffId ? 2 : 1;
+        const noticesRes = canCommunication ? results[noticesIndex] : null;
         if (
+          noticesRes &&
           noticesRes.status === "fulfilled" &&
           noticesRes.value.data.success &&
           Array.isArray(noticesRes.value.data.data)
@@ -61,7 +75,7 @@ export default function StaffMasterDashboard() {
       }
     };
     fetchDashboard();
-  }, []);
+  }, [canCommunication, canSis]);
 
   if (loading) {
     return <div className="p-6 text-center text-gray-500">Loading Teacher Dashboard...</div>;
@@ -86,17 +100,23 @@ export default function StaffMasterDashboard() {
         <StatCard title="Students" value={stats?.students || 0} icon={<FiBookOpen />} />
         <StatCard title="Assignments" value={stats?.assignments || 0} icon={<FiClipboard />} />
         <StatCard title="Exams" value={stats?.exams || 0} icon={<FiAward />} />
-        <StatCard title="Messages" value={stats?.messages || 0} icon={<FiMessageCircle />} />
-        <StatCard title="Events" value={stats?.events || 0} icon={<FiCalendar />} />
+        {canCommunication && (
+          <StatCard title="Messages" value={stats?.messages || 0} icon={<FiMessageCircle />} />
+        )}
+        {canCalendar && (
+          <StatCard title="Events" value={stats?.events || 0} icon={<FiCalendar />} />
+        )}
       </div>
 
       {/* ===== QUICK ACTIONS ===== */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <QuickCard title="My Classes" to="/teacher/classes" />
-        <QuickCard title="Attendance" to="/teacher/attendance" />
-        <QuickCard title="Assignments" to="/teacher/assignment" />
-        <QuickCard title="Gradebook" to="/teacher/gradebook" />
-      </div>
+      {canSis && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <QuickCard title="My Classes" to="/teacher/classes" />
+          <QuickCard title="Attendance" to="/teacher/attendance" />
+          <QuickCard title="Assignments" to="/teacher/assignment" />
+          <QuickCard title="Gradebook" to="/teacher/gradebook" />
+        </div>
+      )}
 
       {/* ===== MAIN GRID ===== */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -139,40 +159,46 @@ export default function StaffMasterDashboard() {
         </div>
 
         {/* ===== ANNOUNCEMENTS ===== */}
-        <div className="bg-white rounded-xl shadow p-4">
-          <h2 className="font-semibold mb-3">Announcements</h2>
-          {announcements.length ? (
-            <ul className="space-y-3 text-sm">
-              {announcements.map((n) => (
-                <ListRow
-                  key={n._id}
-                  title={n.title}
-                  meta={`${n.content || "General"} • ${formatDate(n.publishDate)}`}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-gray-400">No announcements yet.</p>
-          )}
-        </div>
+        {canCommunication && (
+          <div className="bg-white rounded-xl shadow p-4">
+            <h2 className="font-semibold mb-3">Announcements</h2>
+            {announcements.length ? (
+              <ul className="space-y-3 text-sm">
+                {announcements.map((n) => (
+                  <ListRow
+                    key={n._id}
+                    title={n.title}
+                    meta={`${n.content || "General"} • ${formatDate(n.publishDate)}`}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-gray-400">No announcements yet.</p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ===== COMMUNICATION + CALENDAR ===== */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {(canCommunication || canCalendar) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {canCommunication && (
+            <DashboardLink
+              title="Teacher Communication"
+              desc="Messages, Notices & Complaints"
+              to="/teacher-communication/logs"
+            />
+          )}
 
-        <DashboardLink
-          title="Teacher Communication"
-          desc="Messages, Notices & Complaints"
-          to="/teacher-communication/logs"
-        />
-
-        <DashboardLink
-          title="Academic Calendar"
-          desc="View events & schedules"
-          to="/teacher/calendar"
-        />
-
-      </div>
+          {canCalendar && (
+            <DashboardLink
+              title="Academic Calendar"
+              desc="View events & schedules"
+              to="/teacher/calendar"
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

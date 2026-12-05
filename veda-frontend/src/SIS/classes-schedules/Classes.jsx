@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/apiClient";
 import { isSuperAdminPath } from "../../utils/navigationHelper";
+import { useAccess } from "../../access/useAccess";
 
 const Classes = () => {
   const [classInput, setClassInput] = useState("");
@@ -12,6 +13,8 @@ const Classes = () => {
   const [loading, setLoading] = useState(true);
 
   const navigate = useNavigate();
+  const { can } = useAccess();
+  const canCreateSis = can("create", "sis");
   const scheduleBase = isSuperAdminPath() ? "/superadmin/sis/classes-schedules" : "/admin/classes-schedules";
 
   // Fetch classes from backend
@@ -140,24 +143,28 @@ const Classes = () => {
         </button>
 
         {/* Add Class */}
-        <button
-          onClick={() =>
-            navigate(`${scheduleBase}/add-class`)
-          }
-          className="ml-auto border border-blue-600 text-blue-600 px-4 py-2 rounded-md text-sm hover:bg-blue-50"
-        >
-          + Add Class
-        </button>
+        {canCreateSis && (
+          <button
+            onClick={() =>
+              navigate(`${scheduleBase}/add-class`)
+            }
+            className="ml-auto border border-blue-600 text-blue-600 px-4 py-2 rounded-md text-sm hover:bg-blue-50"
+          >
+            + Add Class
+          </button>
+        )}
 
         {/* Add Subject */}
-        <button
-          onClick={() =>
-            navigate(`${scheduleBase}/add-subject`)
-          }
-          className="border border-blue-600 text-blue-600 px-4 py-2 rounded-md text-sm hover:bg-blue-50"
-        >
-          + Add Subject
-        </button>
+        {canCreateSis && (
+          <button
+            onClick={() =>
+              navigate(`${scheduleBase}/add-subject`)
+            }
+            className="border border-blue-600 text-blue-600 px-4 py-2 rounded-md text-sm hover:bg-blue-50"
+          >
+            + Add Subject
+          </button>
+        )}
       </div>
 
       {/* Class Cards */}

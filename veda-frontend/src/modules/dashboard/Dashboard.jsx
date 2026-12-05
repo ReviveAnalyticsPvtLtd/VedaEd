@@ -95,6 +95,10 @@ export default function UnifiedDashboard() {
   }, []);
 
   useEffect(() => {
+    if (!canViewModule("calendar")) {
+      setEventsLoading(false);
+      return;
+    }
     const fetchEvents = async () => {
       try {
         const res = await getAllEvents();
@@ -106,7 +110,7 @@ export default function UnifiedDashboard() {
       }
     };
     fetchEvents();
-  }, []);
+  }, [canViewModule]);
 
   const upcomingEvents = useMemo(() => {
     return events

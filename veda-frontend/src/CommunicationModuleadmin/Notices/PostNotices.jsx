@@ -1,10 +1,14 @@
+import { getStoredUser } from "../../utils/authStorage";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import CommunicationAPI from "../communicationAPI";
 import classAPI from "../../services/classAPI";
 import { FiEye, FiCheckCircle, FiFileText } from "react-icons/fi";
+import { useAccess } from "../../access/useAccess";
 
 export default function PostNotices() {
+  const { can } = useAccess();
+  const canCreateNotice = can("create", "communication");
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -35,7 +39,7 @@ export default function PostNotices() {
 
   // Load user profile & classes
   useEffect(() => {
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const user = (getStoredUser() || {});
     setCurrentUser(user);
 
     const loadClasses = async () => {
@@ -179,11 +183,13 @@ export default function PostNotices() {
       // 1. Create notice as draft
       const createResponse = await CommunicationAPI.createNotice(noticeData);
 
-      // 2. Publish direct if requested
+      // 2. Publish direct if requested (backend resolves authoritative sender from session)
       if (shouldPublishDirectly && createResponse?.success) {
-        const authorId = currentUser?.refId || currentUser?._id || "68c1b2977fa6e0a4c8af3242";
-        const authorModel = currentUser?.role?.toLowerCase() === "teacher" ? "Teacher" : "Staff";
-        
+        const authorId = currentUser?.refId || currentUser?._id;
+        const normRole = String(currentUser?.role || "").toLowerCase();
+        const authorModel =
+          normRole === "teacher" || normRole === "staff" ? "Staff" : "Admin";
+
         await CommunicationAPI.publishNotice(
           createResponse.data._id,
           authorId,
@@ -207,9 +213,14 @@ export default function PostNotices() {
   return (
     <div className="p-0 m-0 space-y-6">
       <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <FiFileText className="text-blue-600" /> Compose Announcement Notice
-        </h3>
+        <div className="mb-4">
+          <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
+            <FiFileText className="text-blue-600" /> Compose Announcement Notice
+          </h3>
+          <p className="text-xs text-gray-500 mt-1">
+            Use Notices for school-wide or role-based announcements (Saved Draft stays hidden until published; Publish &amp; Send Now notifies your selected audience immediately). Use Messages for direct 1-to-1 or class chats.
+          </p>
+        </div>
         
         <form onSubmit={(e) => handleSubmit(e, false)} className="space-y-5">
           {/* Title */}
@@ -438,30 +449,38 @@ export default function PostNotices() {
               <FiEye /> Notice Preview
             </button>
 
-            <button
-              type="submit"
-              className={`px-5 py-2 rounded-lg font-semibold text-white text-sm transition ${
-                canSubmit() && !isLoading
-                  ? "bg-blue-600 hover:bg-blue-700"
-                  : "bg-blue-300 cursor-not-allowed"
-              }`}
-              disabled={!canSubmit() || isLoading}
-            >
-              {isLoading ? "Saving..." : "Save Draft"}
-            </button>
+            {canCreateNotice ? (
+              <>
+                <button
+                  type="submit"
+                  className={`px-5 py-2 rounded-lg font-semibold text-white text-sm transition ${
+                    canSubmit() && !isLoading
+                      ? "bg-blue-600 hover:bg-blue-700"
+                      : "bg-blue-300 cursor-not-allowed"
+                  }`}
+                  disabled={!canSubmit() || isLoading}
+                >
+                  {isLoading ? "Saving..." : "Save Draft"}
+                </button>
 
-            <button
-              type="button"
-              onClick={() => handleSubmit(null, true)}
-              className={`px-5 py-2 rounded-lg font-semibold text-white text-sm transition ${
-                canSubmit() && !isLoading
-                  ? "bg-green-600 hover:bg-green-700"
-                  : "bg-green-300 cursor-not-allowed"
-              }`}
-              disabled={!canSubmit() || isLoading}
-            >
-              {isLoading ? "Publishing..." : "Publish & Send Now"}
-            </button>
+                <button
+                  type="button"
+                  onClick={() => handleSubmit(null, true)}
+                  className={`px-5 py-2 rounded-lg font-semibold text-white text-sm transition ${
+                    canSubmit() && !isLoading
+                      ? "bg-green-600 hover:bg-green-700"
+                      : "bg-green-300 cursor-not-allowed"
+                  }`}
+                  disabled={!canSubmit() || isLoading}
+                >
+                  {isLoading ? "Publishing..." : "Publish & Send Now"}
+                </button>
+              </>
+            ) : (
+              <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg">
+                View-only access: your admin role cannot create or publish notices.
+              </span>
+            )}
           </div>
         </form>
       </div>

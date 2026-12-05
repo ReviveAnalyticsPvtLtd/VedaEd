@@ -77,7 +77,8 @@ const { CAP } = require("./feeTenant");
  * manage_fees, matching the admin UI that already drives this screen.
  */
 const tenant = [authMiddleware, requireSchoolContext];
-const view = (permission) => [...tenant, permissionMiddleware(permission)];
+const feesTenant = [...tenant, permissionMiddleware.requireModuleEntitlement("fees")];
+const view = (permission) => [...feesTenant, permissionMiddleware(permission)];
 
 const academicYearRouter = express.Router();
 
@@ -131,9 +132,9 @@ dashboardRouter.get("/", ...view(CAP.VIEW_FEES), getFeesDashboard);
 const collectionRouter = express.Router();
 collectionRouter.get("/payments", ...view(CAP.VIEW_FEES), searchFeeTransactions);
 collectionRouter.get("/dues", ...view(CAP.VIEW_FEES), getDueFees);
-collectionRouter.get("/student/:id", ...tenant, getStudentFeeProfile);
+collectionRouter.get("/student/:id", ...feesTenant, getStudentFeeProfile);
 collectionRouter.post("/payment", ...view(CAP.COLLECT_FEES), recordFeePayment);
-collectionRouter.get("/receipt/:id", ...tenant, getPaymentReceipt);
+collectionRouter.get("/receipt/:id", ...feesTenant, getPaymentReceipt);
 collectionRouter.get("/ledger/:id", ...view(CAP.VIEW_FEES), getStudentFeeLedger);
 collectionRouter.patch("/payment/:id/status", ...view(CAP.COLLECT_FEES), updatePaymentStatus);
 

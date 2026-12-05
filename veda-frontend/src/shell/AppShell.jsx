@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { Outlet } from "react-router-dom";
 import Navbar from "../SIS/Navbar";
 import AppSidebar from "./AppSidebar";
+import PermissionChangeModal from "../components/PermissionChangeModal";
+import { useAuth } from "../access/AuthProvider";
 
 /**
  * Unified App Shell for both Admin and SuperAdmin panels.
@@ -11,6 +13,8 @@ import AppSidebar from "./AppSidebar";
 export default function AppShell({ role }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const { permissionChangeNotice, dismissPermissionChangeNotice } = useAuth();
+  const isAdminRole = String(role || "").toLowerCase() === "admin";
 
   return (
     <div className="flex w-full h-screen bg-gray-100 overflow-hidden">
@@ -33,6 +37,13 @@ export default function AppShell({ role }) {
           <Outlet />
         </div>
       </div>
+
+      {isAdminRole && permissionChangeNotice && (
+        <PermissionChangeModal
+          notice={permissionChangeNotice}
+          onDismiss={dismissPermissionChangeNotice}
+        />
+      )}
     </div>
   );
 }

@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
+  email: { type: String, required: true, unique: true, trim: true, lowercase: true },
   password: {
     type: String,
     required: function requiredPassword() {
@@ -19,7 +19,6 @@ const userSchema = new mongoose.Schema({
   lastLogin: { type: Date },
   activeSession: {
     sessionId: { type: String, default: null },
-    token: { type: String, default: null },
     createdAt: { type: Date, default: null },
     expiresAt: { type: Date, default: null },
     device: { type: String, default: null },
