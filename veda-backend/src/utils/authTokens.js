@@ -72,6 +72,8 @@ const buildAuthResponse = async (user) => {
 
   let permissions = [];
   let platformPermissions = null;
+  let platformPermissionsVersion = null;
+  let platformPermissionsUpdatedAt = null;
   let platformAdminProfile = null;
 
   if (normalizedRole === "admin") {
@@ -83,6 +85,8 @@ const buildAuthResponse = async (user) => {
     }
 
     platformPermissions = adminCheck.platformAdmin.permissions || [];
+    platformPermissionsVersion = Number(adminCheck.platformAdmin.permissionsVersion || 0);
+    platformPermissionsUpdatedAt = adminCheck.platformAdmin.permissionsUpdatedAt || null;
     platformAdminProfile = {
       adminType: adminCheck.platformAdmin.adminType,
       employeeId: adminCheck.platformAdmin.employeeId,
@@ -107,6 +111,8 @@ const buildAuthResponse = async (user) => {
     role: roleName,
     permissions,
     platformPermissions,
+    platformPermissionsVersion,
+    platformPermissionsUpdatedAt,
     schoolEntitlements,
     user: {
       _id: user._id,

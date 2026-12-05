@@ -489,10 +489,14 @@ exports.login = async (req, res) => {
 
     let permissions = [];
     let platformPermissions = null;
+    let platformPermissionsVersion = null;
+    let platformPermissionsUpdatedAt = null;
     let platformAdminProfile = null;
 
     if (normalizedRole === "admin" && adminCheck?.platformAdmin) {
       platformPermissions = adminCheck.platformAdmin.permissions || [];
+      platformPermissionsVersion = Number(adminCheck.platformAdmin.permissionsVersion || 0);
+      platformPermissionsUpdatedAt = adminCheck.platformAdmin.permissionsUpdatedAt || null;
       platformAdminProfile = {
         adminType: adminCheck.platformAdmin.adminType,
         employeeId: adminCheck.platformAdmin.employeeId,
@@ -534,6 +538,8 @@ exports.login = async (req, res) => {
       role: roleName,
       permissions,
       platformPermissions,
+      platformPermissionsVersion,
+      platformPermissionsUpdatedAt,
       schoolEntitlements,
       user: {
         _id: user._id,
@@ -774,6 +780,8 @@ exports.getMyEntitlements = async (req, res) => {
         role: normRole,
         schoolEntitlements: null,
         platformPermissions: null,
+        platformPermissionsVersion: null,
+        platformPermissionsUpdatedAt: null,
       });
     }
 
@@ -786,12 +794,38 @@ exports.getMyEntitlements = async (req, res) => {
       schoolEntitlements,
       platformPermissions:
         normRole === "admin" ? req.user?.platformPermissions || [] : null,
+      platformPermissionsVersion:
+        normRole === "admin" ? req.user?.platformPermissionsVersion ?? 0 : null,
+      platformPermissionsUpdatedAt:
+        normRole === "admin" ? req.user?.platformPermissionsUpdatedAt || null : null,
     });
   } catch (error) {
     console.error("getMyEntitlements error:", error);
     return res.status(500).json({
       success: false,
       message: "Failed to resolve module entitlements",
+    });
+  }
+};
+
+exports.getAccessRevision = async (req, res) => {
+  try {
+    const normRole = String(req.user?.role || "").toLowerCase();
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+      success: true,
+      role: normRole,
+      platformPermissionsVersion:
+        normRole === "admin" ? req.user?.platformPermissionsVersion ?? 0 : null,
+      platformPermissionsUpdatedAt:
+        normRole === "admin" ? req.user?.platformPermissionsUpdatedAt || null : null,
+    });
+  } catch (error) {
+    console.error("getAccessRevision error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to resolve access revision",
     });
   }
 };

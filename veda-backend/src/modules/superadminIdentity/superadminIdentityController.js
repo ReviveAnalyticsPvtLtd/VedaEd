@@ -13,6 +13,7 @@ const {
   findAdminByInviteToken,
   isInviteTokenValid,
 } = require("./inviteHelpers");
+const { permissionRowsEqual } = require("../../utils/permissionRows");
 
 const PERMISSION_MODULES = [
   "Students",
@@ -420,6 +421,9 @@ exports.updateAdmin = async (req, res) => {
 
     const payload = req.body;
     const permissions = payload.permissions || admin.permissions;
+    const permissionsChanged =
+      Array.isArray(payload.permissions) &&
+      !permissionRowsEqual(admin.permissions, payload.permissions);
     const conflicts = validatePermissions(payload.adminType || admin.adminType, permissions);
     if (conflicts.length && payload.strictValidate) {
       return res.status(400).json({ success: false, message: conflicts[0], conflicts });
@@ -456,6 +460,11 @@ exports.updateAdmin = async (req, res) => {
       isDraft: payload.isDraft ?? admin.isDraft,
       inviteStatus: admin.inviteStatus,
     });
+
+    if (permissionsChanged) {
+      admin.permissionsVersion = Number(admin.permissionsVersion || 0) + 1;
+      admin.permissionsUpdatedAt = new Date();
+    }
 
     if (payload.sendInvite && !admin.isDraft && admin.inviteStatus !== "accepted") {
       await issueAndSendInvite(admin, req);
