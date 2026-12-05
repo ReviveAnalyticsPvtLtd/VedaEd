@@ -215,8 +215,10 @@ export default function Parents() {
       setTimeout(() => setSuccessMsg(""), 3000);
     } catch (err) {
       console.error("Error adding parent:", err);
-      setSuccessMsg("Failed to add parent ❌");
-      setTimeout(() => setSuccessMsg(""), 3000);
+      const message =
+        err.response?.data?.message || "Failed to add parent ❌";
+      setSuccessMsg(message);
+      setTimeout(() => setSuccessMsg(""), 5000);
     }
   };
 
@@ -929,6 +931,7 @@ Sections:
               />
               <p className="text-xs text-gray-500 -mt-1">
                 Copy the Student ID from the Students list. Separate multiple with commas.
+                A student can only be linked to one parent.
               </p>
               <select name="role" className="border px-3 py-2 w-full rounded">
                 <option value="Primary Guardian">Primary Guardian</option>
