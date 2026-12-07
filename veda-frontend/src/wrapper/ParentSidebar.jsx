@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+
+import { useState, useEffect } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+
 import {
   FiUser,
   FiMessageCircle,
@@ -7,13 +9,16 @@ import {
   FiChevronDown,
   FiTruck,
   FiSettings,
+  FiMenu,
+  FiHome,
 } from "react-icons/fi";
+
 import SidebarProfile from "../components/common/SidebarProfile";
 
 const MODULES = [
   {
     name: "Child Overview",
-    icon: <FiUser />,
+    icon: <FiUser size={18} />,
     subs: [
       { label: "Dashboard", path: "/parent" },
       { label: "Attendance", path: "/parent/attendance" },
@@ -25,7 +30,7 @@ const MODULES = [
   },
   {
     name: "Communication",
-    icon: <FiMessageCircle />,
+    icon: <FiMessageCircle size={18} />,
     subs: [
       { label: "Notices", path: "/parent/communication/notices" },
       { label: "Messages", path: "/parent/communication/messages" },
@@ -34,14 +39,14 @@ const MODULES = [
   },
   {
     name: "Calendar",
-    icon: <FiCalendar />,
+    icon: <FiCalendar size={18} />,
     subs: [
       { label: "School Calendar", path: "/parent-calendar" },
     ],
   },
   {
     name: "Transport",
-    icon: <FiTruck />,
+    icon: <FiTruck size={18} />,
     subs: [
       { label: "Transport Route", path: "/parent/transport" },
       {
@@ -50,9 +55,9 @@ const MODULES = [
       },
     ],
   },
-   {
+  {
     name: "Fees",
-    icon: <FiCalendar />,
+    icon: <FiCalendar size={18} />,
     subs: [
       { label: "Student Fees", path: "/parent/fees" },
     ],
@@ -61,90 +66,225 @@ const MODULES = [
 
 export default function ParentSidebar() {
   const [open, setOpen] = useState(null);
-  const navigate = useNavigate();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-const [settingsOpen, setSettingsOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // SIDEBAR WIDTH
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--sidebar-width",
+      isSidebarOpen ? "256px" : "56px"
+    );
+  }, [isSidebarOpen]);
+
+  // AUTOMATICALLY OPEN ACTIVE MODULE
+  useEffect(() => {
+    const activeModule = MODULES.find((mod) =>
+      mod.subs.some((sub) => sub.path === location.pathname)
+    );
+
+    if (activeModule) {
+      setOpen(activeModule.name);
+    }
+  }, [location.pathname]);
 
   return (
-    <aside className="w-64 bg-white shadow-md overflow-y-auto pt-16 relative">
-
-      {/* Main Section */}
-      <div className="px-4 text-sm text-gray-500 font-semibold">
-        Main
+    <aside
+      className={`
+        ${isSidebarOpen ? "w-64" : "w-14"}
+        shrink-0
+        bg-white
+        shadow-md
+        relative
+        h-screen
+        flex
+        flex-col
+        pt-16
+        overflow-hidden
+        transition-all
+        duration-300
+      `}
+    >
+      {/* MENU BUTTON */}
+      <div className="h-14 shrink-0 flex items-center px-3 bg-white">
+        <button
+          type="button"
+          onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+          className="p-2 rounded-md hover:bg-gray-200 transition"
+        >
+          <FiMenu size={20} />
+        </button>
       </div>
 
-      {/* Dashboard (NOT clickable) */}
-      <div className="px-6 py-2 text-gray-800 font-medium">
-        Dashboard
-      </div>
-
-      {/* Module Heading */}
-      <div className="px-4 mt-4 text-sm text-gray-500 font-semibold">
-        Module
-      </div>
-
-      {/* Modules */}
-      {MODULES.map((mod) => (
-        <div key={mod.name}>
-          <div
-            className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-indigo-50"
-            onClick={() => setOpen(open === mod.name ? null : mod.name)}
-          >
-            <div className="flex items-center gap-3">
-              {mod.icon}
-              <span className="font-medium">{mod.name}</span>
-            </div>
-            <FiChevronDown
-              className={`transition ${
-                open === mod.name ? "rotate-180" : ""
-              }`}
-            />
-          </div>
-
-          {open === mod.name && (
-            <div className="ml-8">
-              {mod.subs.map((s) => (
-                <div
-                  key={s.path}
-                  onClick={() => navigate(s.path)}
-                  className="py-2 text-sm cursor-pointer text-gray-600 hover:text-indigo-600"
-                >
-                  {s.label}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
-      {/* SETTINGS + PARENT */}
-<div className="absolute bottom-4 w-full px-3">
-  <button
-    onClick={() => setSettingsOpen(!settingsOpen)}
-    className="flex items-center h-10 w-full rounded-lg px-2 gap-3
-    text-gray-700 hover:bg-gray-100 transition-colors"
-  >
-    <span className="flex w-6 justify-center">
-      <FiSettings size={18} />
-    </span>
-
-    <span>Settings</span>
-  </button>
-
-  {settingsOpen && (
-    <div className="ml-10 mt-3 space-y-2 text-sm text-gray-700">
+      {/* SCROLLABLE MENU */}
       <div
-  onClick={() => navigate("/parent/settings")}
-  className="cursor-pointer hover:text-indigo-600"
->
-  Profile Settings
-</div>
+        className="
+          flex-1
+          min-h-0
+          overflow-y-auto
+          scrollbar-none
+          px-3
+        "
+      >
+        {/* MAIN */}
+        {isSidebarOpen && (
+          <div className="px-2 text-sm text-gray-500 font-semibold">
+            Main
+          </div>
+        )}
 
+        {/* DASHBOARD */}
+        <div
+          onClick={() => navigate("/parent-front")}
+          className={`
+            flex items-center gap-3 px-3 py-2 mt-2
+            rounded-lg font-medium cursor-pointer
+            transition
+            ${
+              location.pathname === "/parent"
+                ? "bg-blue-100 text-blue-700"
+                : "text-gray-800 hover:bg-gray-100"
+            }
+            ${!isSidebarOpen ? "justify-center px-0" : ""}
+          `}
+        >
+          <span className="flex w-6 justify-center">
+            <FiHome size={18} />
+          </span>
 
-    </div>
-  )}
+          {isSidebarOpen && <span>Dashboard</span>}
+        </div>
 
-  <SidebarProfile isSidebarOpen={true} role="parent" />
-</div>
+        {/* MODULE HEADING */}
+        {isSidebarOpen && (
+          <div className="px-2 mt-4 mb-2 text-sm text-gray-500 font-semibold">
+            Module
+          </div>
+        )}
+
+        {/* MODULES */}
+        <div className="space-y-1">
+          {MODULES.map((mod) => {
+            const isOpen = open === mod.name;
+
+            return (
+              <div key={mod.name}>
+                {/* MODULE HEADER */}
+                <div
+                  className={`
+                    flex items-center justify-between
+                    px-3 py-3 rounded-lg cursor-pointer
+                    hover:bg-indigo-50 transition
+                    ${!isSidebarOpen ? "justify-center px-0" : ""}
+                  `}
+                  onClick={() =>
+                    setOpen(isOpen ? null : mod.name)
+                  }
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex w-6 justify-center">
+                      {mod.icon}
+                    </span>
+
+                    {isSidebarOpen && (
+                      <span className="font-medium whitespace-nowrap">
+                        {mod.name}
+                      </span>
+                    )}
+                  </div>
+
+                  {isSidebarOpen && (
+                    <FiChevronDown
+                      className={`
+                        transition-transform duration-200
+                        ${isOpen ? "rotate-180" : ""}
+                      `}
+                    />
+                  )}
+                </div>
+
+                {/* SUB MENU */}
+                {isSidebarOpen && isOpen && (
+                  <div className="ml-9 mb-1">
+                    {mod.subs.map((sub) => {
+                      const isActive =
+                        location.pathname === sub.path;
+
+                      return (
+                        <div
+                          key={sub.path}
+                          onClick={() => navigate(sub.path)}
+                          className={`
+                            py-2 px-2 rounded-md text-sm
+                            cursor-pointer transition
+                            ${
+                              isActive
+                                ? "bg-blue-50 text-blue-700 font-medium"
+                                : "text-gray-600 hover:bg-gray-100 hover:text-indigo-600"
+                            }
+                          `}
+                        >
+                          {sub.label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* FIXED BOTTOM SECTION */}
+      <div className="shrink-0 bg-white border-t px-3 pb-4">
+
+        {/* SETTINGS */}
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(!settingsOpen)}
+          className={`
+            flex items-center h-10 w-full rounded-lg
+            px-2 gap-3 text-gray-700
+            hover:bg-gray-100 transition-colors mt-2
+            ${!isSidebarOpen ? "justify-center px-0" : ""}
+          `}
+        >
+          <span className="flex w-6 justify-center">
+            <FiSettings size={18} />
+          </span>
+
+          {isSidebarOpen && <span>Settings</span>}
+        </button>
+
+        {/* SETTINGS DROPDOWN */}
+        {isSidebarOpen && settingsOpen && (
+          <div className="ml-10 mt-2 space-y-2 text-sm text-gray-700">
+            <div
+              onClick={() => navigate("/parent/settings")}
+              className={`
+                cursor-pointer
+                ${
+                  location.pathname === "/parent/settings"
+                    ? "text-blue-600 font-medium"
+                    : "hover:text-indigo-600"
+                }
+              `}
+            >
+              Profile Settings
+            </div>
+          </div>
+        )}
+
+        {/* PARENT PROFILE */}
+        <SidebarProfile
+          isSidebarOpen={isSidebarOpen}
+          role="parent"
+        />
+      </div>
     </aside>
   );
 }

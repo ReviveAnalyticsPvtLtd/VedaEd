@@ -61,10 +61,10 @@ export default function FeesOverview() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         {[
-          { label: "Academic Year", value: academicYear || "—", color: "bg-blue-100 text-blue-700" },
-          { label: "Total Payable", value: formatCurrency(summary.totalPayable), color: "bg-blue-100 text-blue-700" },
-          { label: "Total Paid", value: formatCurrency(summary.totalPaid), color: "bg-green-100 text-green-700" },
-          { label: "Outstanding", value: formatCurrency(summary.totalPending), color: "bg-red-100 text-red-700" },
+          { label: "Academic Year", value: academicYear  },
+          { label: "Total Payable", value: formatCurrency(summary.totalPayable) },
+          { label: "Total Paid", value: formatCurrency(summary.totalPaid) },
+          { label: "Outstanding", value: formatCurrency(summary.totalPending) },
         ].map((item, i) => (
           <div key={i} className="bg-white border rounded-xl p-4 flex items-center gap-4">
             <div className={`w-10 h-10 flex items-center justify-center rounded-lg ${item.color}`}>₹</div>

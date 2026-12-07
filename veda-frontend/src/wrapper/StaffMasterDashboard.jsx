@@ -83,12 +83,12 @@ export default function StaffMasterDashboard() {
 
       {/* ===== STATS CARDS ===== */}
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <StatCard title="Classes" value={stats?.classes || 0} icon={<FiUsers />} />
-        <StatCard title="Students" value={stats?.students || 0} icon={<FiBookOpen />} />
-        <StatCard title="Assignments" value={stats?.assignments || 0} icon={<FiClipboard />} />
-        <StatCard title="Exams" value={stats?.exams || 0} icon={<FiAward />} />
-        <StatCard title="Messages" value={stats?.messages || 0} icon={<FiMessageCircle />} />
-        <StatCard title="Events" value={stats?.events || 0} icon={<FiCalendar />} />
+        <StatCard title="Classes" value={stats?.classes || 0}  />
+        <StatCard title="Students" value={stats?.students || 0}  />
+        <StatCard title="Assignments" value={stats?.assignments || 0}  />
+        <StatCard title="Exams" value={stats?.exams || 0}  />
+        <StatCard title="Messages" value={stats?.messages || 0}  />
+        <StatCard title="Events" value={stats?.events || 0}  />
       </div>
 
       {/* ===== QUICK ACTIONS ===== */}
@@ -180,12 +180,12 @@ export default function StaffMasterDashboard() {
 
 /* ===== COMPONENTS ===== */
 
-const StatCard = ({ title, value, icon }) => (
+const StatCard = ({ title, value }) => (
   <div className="bg-white rounded-xl shadow p-4 flex items-center gap-4">
-    <div className="text-indigo-600 text-xl">{icon}</div>
+ 
     <div>
-      <div className="text-xl font-bold">{value}</div>
-      <div className="text-sm text-gray-500">{title}</div>
+       <div className="text-3xl font-bold text-blue-600 mt-2">{value}</div>
+      <div className="text-sm text-gray-500 font-medium">{title}</div>
     </div>
   </div>
 );
