@@ -1,4 +1,4 @@
-import axios from "axios";
+import api from "../../services/apiClient";
 import config from "../../config";
 
 /**
@@ -10,7 +10,7 @@ export async function lookupPostalCode(countryIso, postalCode) {
   if (!pin || !countryIso) return null;
 
   try {
-    const { data } = await axios.get(`${config.API_BASE_URL}/setup-wizard/postal-lookup`, {
+    const { data } = await api.get(`${config.API_BASE_URL}/setup-wizard/postal-lookup`, {
       params: {
         country: countryIso.toUpperCase(),
         code: pin,

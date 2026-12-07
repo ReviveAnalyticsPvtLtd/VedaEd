@@ -10,7 +10,7 @@ import {
  * Custom hook providing centralized role & permission checks.
  */
 export function useAccess() {
-  const { user, role, permissions, platformPermissions, isAuthenticated } = useAuth();
+  const { user, role, permissions, platformPermissions, schoolEntitlements, isAuthenticated } = useAuth();
 
   const isSuperAdmin = role === "superadmin";
   const isAdmin = role === "admin";
@@ -19,23 +19,23 @@ export function useAccess() {
     (moduleName) => {
       if (!isAuthenticated) return false;
       return checkModuleViewAccess(
-        { role, platformPermissions, permissions },
+        { role, platformPermissions, permissions, schoolEntitlements },
         moduleName
       );
     },
-    [role, platformPermissions, permissions, isAuthenticated]
+    [role, platformPermissions, permissions, schoolEntitlements, isAuthenticated]
   );
 
   const can = useCallback(
     (action, resource) => {
       if (!isAuthenticated) return false;
       return checkActionAccess(
-        { role, platformPermissions, permissions },
+        { role, platformPermissions, permissions, schoolEntitlements },
         action,
         resource
       );
     },
-    [role, platformPermissions, permissions, isAuthenticated]
+    [role, platformPermissions, permissions, schoolEntitlements, isAuthenticated]
   );
 
   const hasPermission = useCallback(
@@ -61,6 +61,7 @@ export function useAccess() {
       isSuperAdmin,
       isAdmin,
       isPlatformAuthorized,
+      schoolEntitlements,
       canViewModule,
       can,
       hasPermission,
@@ -73,6 +74,7 @@ export function useAccess() {
       isSuperAdmin,
       isAdmin,
       isPlatformAuthorized,
+      schoolEntitlements,
       canViewModule,
       can,
       hasPermission,

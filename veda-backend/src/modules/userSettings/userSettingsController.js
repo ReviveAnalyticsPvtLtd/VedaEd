@@ -8,6 +8,7 @@ const AdmissionApplication = require('../admission/admissionApplicationModel');
 const Class = require('../class/classSchema');
 const Section = require('../section/sectionSchema');
 const PlatformAdmin = require('../../models/PlatformAdmin');
+const { findExistingUserForEmail } = require('../../utils/emailUtils');
 
 const getUserId = (req) => req.user?.userId || req.user?.id || req.user?._id;
 
@@ -140,9 +141,9 @@ exports.updateProfile = async (req, res) => {
       }
 
       if (cleanEmail !== user.email.toLowerCase()) {
-        const existing = await User.findOne({ email: cleanEmail, _id: { $ne: user._id } });
+        const existing = await findExistingUserForEmail(User, cleanEmail, user._id);
         if (existing) {
-          return res.status(400).json({ message: 'Email address is already in use by another user' });
+          return res.status(409).json({ message: 'Email address is already in use by another user' });
         }
         user.email = cleanEmail;
       }

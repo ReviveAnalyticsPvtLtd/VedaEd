@@ -22,6 +22,10 @@ const upload = multer({ storage: storage });
 
 const authMiddleware = require("../../middleware/authMiddleware");
 const requireSchoolContext = require("../../middleware/requireSchoolContext");
+const {
+    requireModuleEntitlement,
+    requireModulePermission,
+} = require("../../middleware/permissionMiddleware");
 
 // Every route on this router is tenant-scoped.
 //
@@ -36,21 +40,27 @@ const requireSchoolContext = require("../../middleware/requireSchoolContext");
 // applicationId.
 router.use(authMiddleware);
 router.use(requireSchoolContext);
+router.use(requireModuleEntitlement("admission"));
+
+const canView = requireModulePermission("admission", "view");
+const canCreate = requireModulePermission("admission", "create");
+const canEdit = requireModulePermission("admission", "edit");
+const canDelete = requireModulePermission("admission", "delete");
 
 // Applicant-facing document upload, now confined to the caller's own school.
-router.post("/upload", upload.single("file"), controller.uploadApplicationDocument);
-router.post("/:id/upload", upload.single("file"), controller.uploadApplicationDocument);
-router.get("/track/:id", controller.trackApplication);
+router.post("/upload", canEdit, upload.single("file"), controller.uploadApplicationDocument);
+router.post("/:id/upload", canEdit, upload.single("file"), controller.uploadApplicationDocument);
+router.get("/track/:id", canView, controller.trackApplication);
 
-router.post("/apply", controller.createApplication);
+router.post("/apply", canCreate, controller.createApplication);
 
-router.get("/selected", controller.getSelectedStudents);
-router.get("/", controller.getAllApplications);
-router.get("/:id", controller.getApplicationById);
-router.put("/:id", controller.updateApplication);
-router.put("/:id/status", controller.updateApplicationStatus);
-router.delete("/:id/document/:documentId", controller.deleteApplicationDocument);
-router.put("/:applicationId/document/:documentId/verify", controller.verifyDocumentStatus);
-router.post("/:id/admit", controller.enrollApplication);
+router.get("/selected", canView, controller.getSelectedStudents);
+router.get("/", canView, controller.getAllApplications);
+router.get("/:id", canView, controller.getApplicationById);
+router.put("/:id", canEdit, controller.updateApplication);
+router.put("/:id/status", canEdit, controller.updateApplicationStatus);
+router.delete("/:id/document/:documentId", canDelete, controller.deleteApplicationDocument);
+router.put("/:applicationId/document/:documentId/verify", canEdit, controller.verifyDocumentStatus);
+router.post("/:id/admit", canEdit, controller.enrollApplication);
 
 module.exports = router;

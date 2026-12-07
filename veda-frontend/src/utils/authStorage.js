@@ -26,6 +26,7 @@ export const AUTH_KEYS = Object.freeze({
   user: `${AUTH_STORAGE_PREFIX}user`,
   permissions: `${AUTH_STORAGE_PREFIX}permissions`,
   platformPermissions: `${AUTH_STORAGE_PREFIX}platformPermissions`,
+  platformPermissionsVersion: `${AUTH_STORAGE_PREFIX}platformPermissionsVersion`,
   userId: `${AUTH_STORAGE_PREFIX}userId`,
   sessionId: `${AUTH_STORAGE_PREFIX}sessionId`,
   ownerId: `${AUTH_STORAGE_PREFIX}ownerId`,
@@ -212,6 +213,13 @@ export function getStoredPlatformPermissions() {
   return safeParse(readRaw(AUTH_KEYS.platformPermissions), null);
 }
 
+export function getStoredPlatformPermissionsVersion() {
+  const raw = readRaw(AUTH_KEYS.platformPermissionsVersion);
+  if (raw == null || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
 export function getAuthUserId() {
   const explicit = readRaw(AUTH_KEYS.userId);
   if (explicit) return explicit;
@@ -231,6 +239,7 @@ export function getAuthSnapshot() {
     user: getStoredUser(),
     permissions: getStoredPermissions(),
     platformPermissions: getStoredPlatformPermissions(),
+    platformPermissionsVersion: getStoredPlatformPermissionsVersion(),
     userId: getAuthUserId(),
     sessionId: getAuthSessionId(),
   };
@@ -289,7 +298,15 @@ function resolveUserId(user, explicitUserId) {
  * Any previous identity in this tab is replaced atomically.
  */
 export function setAuthSession(authData = {}) {
-  const { token, refreshToken, role, user, permissions, platformPermissions } = authData;
+  const {
+    token,
+    refreshToken,
+    role,
+    user,
+    permissions,
+    platformPermissions,
+    platformPermissionsVersion,
+  } = authData;
   const sessionId = authData.sessionId || null;
   const userId = resolveUserId(user, authData.userId);
 
@@ -317,6 +334,12 @@ export function setAuthSession(authData = {}) {
     removeRaw(AUTH_KEYS.platformPermissions);
   }
 
+  if (platformPermissionsVersion !== undefined && platformPermissionsVersion !== null) {
+    writeRaw(AUTH_KEYS.platformPermissionsVersion, String(platformPermissionsVersion));
+  } else {
+    removeRaw(AUTH_KEYS.platformPermissionsVersion);
+  }
+
   if (userId) writeRaw(AUTH_KEYS.userId, userId);
   else removeRaw(AUTH_KEYS.userId);
 
@@ -339,6 +362,16 @@ export function updateAuthTokens({ token, refreshToken, sessionId, userId }) {
   if (sessionId) writeRaw(AUTH_KEYS.sessionId, sessionId);
   if (userId) writeRaw(AUTH_KEYS.userId, String(userId));
   notifyAuthChange();
+}
+
+export function setStoredPlatformPermissionsVersion(version) {
+  if (version === undefined || version === null) {
+    removeRaw(AUTH_KEYS.platformPermissionsVersion);
+    return;
+  }
+  const value = Number(version);
+  if (!Number.isFinite(value)) return;
+  writeRaw(AUTH_KEYS.platformPermissionsVersion, String(value));
 }
 
 export function setStoredUser(user) {

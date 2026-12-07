@@ -26,6 +26,11 @@ const {
   attendanceNoteForLeave,
   startOfLocalDay,
 } = require("./leaveCalculation");
+const {
+  normalizeEmail,
+  findExistingUserForEmail,
+  emailCaseInsensitiveRegex,
+} = require("../../utils/emailUtils");
 const { loadHolidayDateKeySet } = require("./leaveHolidayHelper");
 
 const ALLOWED_LEAVE_STATUSES = ["Pending", "Approved", "Disapproved"];
@@ -1054,16 +1059,50 @@ exports.createStaff = async (req, res) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   const { personalInfo, status } = req.body;
+  let newStaff = null;
   try {
     const requiredFields = ["name", "role", "email", "password", "department"];
     for (let fields of requiredFields) {
-      if (!personalInfo[fields]) {
+      if (!personalInfo?.[fields] || !String(personalInfo[fields]).trim()) {
         return res.status(400).json({
           success: false,
           message: `${fields} is required`
-        })
+        });
       }
     }
+
+    const normalizedEmail = normalizeEmail(personalInfo.email);
+    personalInfo.email = normalizedEmail;
+    if (personalInfo.username) {
+      personalInfo.username = String(personalInfo.username).trim();
+    }
+
+    const existingUser = await findExistingUserForEmail(User, normalizedEmail);
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email address already exists. Please use a different email address."
+      });
+    }
+
+    const existingStaffInSchool = await Staff.findOne({
+      schoolId,
+      $or: [
+        { "personalInfo.email": emailCaseInsensitiveRegex(normalizedEmail) },
+        ...(personalInfo.username
+          ? [{ "personalInfo.username": personalInfo.username }]
+          : []),
+      ],
+    })
+      .select("_id")
+      .lean();
+    if (existingStaffInSchool) {
+      return res.status(409).json({
+        success: false,
+        message: "A staff member with this email or username already exists in this school."
+      });
+    }
+
     if (personalInfo.role) {
       const validRoles = ["Teacher", "Principal", "Accountant", "Admin", "HR", "Other"];
       const normalizedRole = personalInfo.role.charAt(0).toUpperCase() + personalInfo.role.slice(1).toLowerCase();
@@ -1084,22 +1123,25 @@ exports.createStaff = async (req, res) => {
       staffData.classesAssigned = personalInfo.assignedClasses;
       delete personalInfo.assignedClasses;
     }
-    const newStaff = await Staff.create(staffData);
 
-    // Create User record for auth
-    try {
-      let roleName = "staff"; // default
-      if (personalInfo.role === "Teacher") roleName = "teacher";
-      else if (personalInfo.role === "Admin") roleName = "admin";
-      else if (personalInfo.role === "HR") roleName = "hr";
-      else if (personalInfo.role === "Receptionist") roleName = "receptionist";
-      else if (personalInfo.role === "Admission") roleName = "admission";
+    let roleName = "staff"; // default
+    if (personalInfo.role === "Teacher") roleName = "teacher";
+    else if (personalInfo.role === "Admin") roleName = "admin";
+    else if (personalInfo.role === "HR") roleName = "hr";
+    else if (personalInfo.role === "Receptionist") roleName = "receptionist";
+    else if (personalInfo.role === "Admission") roleName = "admission";
 
-      const roleDoc = await require('../../models/Role').findOne({ name: roleName });
-      if (roleDoc) {
-        await require('../../models/User').create({
+    const RoleModel = require('../../models/Role');
+    const roleDoc = await RoleModel.findOne({ name: roleName });
+
+    newStaff = await Staff.create(staffData);
+
+    // Create User record atomically with Staff so partial accounts are never left behind.
+    if (roleDoc) {
+      try {
+        await User.create({
           name: personalInfo.name,
-          email: personalInfo.email || personalInfo.username,
+          email: normalizedEmail || personalInfo.username,
           password: personalInfo.password,
           roleId: roleDoc._id,
           refId: newStaff._id,
@@ -1107,26 +1149,39 @@ exports.createStaff = async (req, res) => {
           status: 'active'
         });
         console.log("Auth User created for staff");
+      } catch (authErr) {
+        await Staff.findByIdAndDelete(newStaff._id).catch(() => {});
+        if (authErr.code === 11000) {
+          return res.status(409).json({
+            success: false,
+            message: "An account with this email address already exists. Please use a different email address."
+          });
+        }
+        throw authErr;
       }
-    } catch (err) {
-      console.error("Auth User creation failed for staff:", err.message);
     }
     const staff = await Staff.findOne({ _id: newStaff._id, schoolId });
     res.status(201).json({
       success: true,
       message: "Staff created successfully",
       staff: staff
-    })
+    });
   }
   catch (error) {
     console.error("Error creating Staff:", error.message);
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email or staff ID already exists."
+      });
+    }
     res.status(500).json({
       success: false,
       message: "Internal Server Error",
       error: error.message
     });
   }
-}
+};
 
 exports.getAllStaff = async (req, res) => {
   const schoolId = requireSchool(req, res);
@@ -1214,11 +1269,44 @@ exports.updateStaff = async (req, res) => {
     const existingStaff = await Staff.findOne({ _id: id, schoolId });
     if (!existingStaff) return res.status(404).json({ success: false, message: "Staff not found" });
     const unhashedPassword = updateData.personalInfo?.password || null;
+    const rawUpdatedEmail = updateData.personalInfo?.email;
+    const normalizedUpdatedEmail = rawUpdatedEmail !== undefined ? normalizeEmail(rawUpdatedEmail) : undefined;
+    const existingAuthUser = await User.findOne({ refId: id });
+    if (normalizedUpdatedEmail) {
+      const userEmailConflict = await findExistingUserForEmail(
+        User,
+        normalizedUpdatedEmail,
+        existingAuthUser?._id
+      );
+      if (userEmailConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This email is already registered to another user account.",
+        });
+      }
+      const staffEmailConflict = await Staff.findOne({
+        _id: { $ne: id },
+        schoolId,
+        "personalInfo.email": emailCaseInsensitiveRegex(normalizedUpdatedEmail),
+      })
+        .select("_id")
+        .lean();
+      if (staffEmailConflict) {
+        return res.status(409).json({
+          success: false,
+          message: "Another staff member in this school already uses this email.",
+        });
+      }
+    }
+
     const updateFields = {};
     if (updateData.personalInfo) {
       Object.keys(updateData.personalInfo).forEach(key => {
         if (key === "staffId") return;
-        updateFields[`personalInfo.${key}`] = updateData.personalInfo[key];
+        updateFields[`personalInfo.${key}`] =
+          key === "email" && normalizedUpdatedEmail !== undefined
+            ? normalizedUpdatedEmail
+            : updateData.personalInfo[key];
       });
     }
     // Keep top-level profile fields in sync when profile screen sends them.
@@ -1266,10 +1354,10 @@ exports.updateStaff = async (req, res) => {
 
     // Sync Auth User
     try {
-      const user = await require('../../models/User').findOne({ refId: id });
+      const user = existingAuthUser || await User.findOne({ refId: id });
       if (user) {
         user.name = updateData.personalInfo?.name || user.name;
-        user.email = (updateData.personalInfo?.email || updateData.personalInfo?.username) || user.email;
+        user.email = (normalizedUpdatedEmail || updateData.personalInfo?.username) || user.email;
         if (updateData.personalInfo?.password) {
           user.password = req.body.personalInfo.password;
         }
@@ -1665,7 +1753,9 @@ exports.importStaff = async (req, res) => {
     for (const sData of staffData) {
       try {
         const name = getVal(sData, ["Name", "name", "Staff Name", "Full Name", "StaffName"]);
-        const email = getVal(sData, ["Email", "email", "Email ID", "Email Address", "Contact Email", "ContactEmail"]);
+        const email = normalizeEmail(
+          getVal(sData, ["Email", "email", "Email ID", "Email Address", "Contact Email", "ContactEmail"])
+        );
         const rawRole = getVal(sData, ["Role", "role", "Designation", "Staff Role"]);
         const department = getVal(sData, ["Department", "department", "Dept"]) || "General";
 
@@ -1677,9 +1767,21 @@ exports.importStaff = async (req, res) => {
 
         const role = rawRole ? (rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase()) : "Other";
 
-        const existing = await Staff.findOne({ "personalInfo.email": email, schoolId }).select("_id personalInfo.staffId").lean();
+        const existing = await Staff.findOne({
+          "personalInfo.email": emailCaseInsensitiveRegex(email),
+          schoolId,
+        }).select("_id personalInfo.staffId").lean();
         if (existing) {
           results.skipped.push({ name, reason: `Exists (ID: ${existing.personalInfo?.staffId || existing._id})` });
+          continue;
+        }
+
+        const existingAuthUser = await findExistingUserForEmail(User, email);
+        if (existingAuthUser) {
+          results.errors.push({
+            name,
+            reason: `Email "${email}" is already registered to another user account`,
+          });
           continue;
         }
 
@@ -1698,8 +1800,6 @@ exports.importStaff = async (req, res) => {
           classesAssigned: getVal(sData, ["Assigned Classes", "assignedClasses", "Classes"]) ? getVal(sData, ["Assigned Classes", "assignedClasses", "Classes"]).split(",").map(c => c.trim()) : [],
         });
 
-        results.imported.push({ _id: staffDoc._id, name, staffId });
-
         try {
           let roleName = "staff";
           if (role === "Teacher") roleName = "teacher";
@@ -1708,12 +1808,23 @@ exports.importStaff = async (req, res) => {
 
           const roleDoc = await Role.findOne({ name: roleName });
           if (roleDoc) {
-            await require('../../models/User').create({
+            await User.create({
               name, email: email || username, password,
               roleId: roleDoc._id, refId: staffDoc._id, schoolId, status: 'active'
             });
           }
-        } catch (e) { console.warn(`Auth creation fail for ${name}:`, e.message); }
+          results.imported.push({ _id: staffDoc._id, name, staffId });
+        } catch (e) {
+          await Staff.findByIdAndDelete(staffDoc._id).catch(() => {});
+          console.warn(`Auth creation fail for ${name}:`, e.message);
+          results.errors.push({
+            name,
+            reason:
+              e?.code === 11000
+                ? `Email "${email}" is already registered to another user account`
+                : e.message || "Failed to create login account",
+          });
+        }
       } catch (rowErr) {
         console.error(`Error processing staff row:`, rowErr.message);
         results.errors.push({ name: sData.Name || sData.name || "Unknown", reason: rowErr.message });

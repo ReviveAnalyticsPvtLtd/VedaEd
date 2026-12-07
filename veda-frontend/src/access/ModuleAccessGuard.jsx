@@ -15,16 +15,14 @@ export function ModuleAccessGuard({
   redirectTo = "/unauthorized",
   children,
 }) {
-  const { isPlatformAuthorized, canViewModule, role } = useAccess();
+  const { isPlatformAuthorized, canViewModule } = useAccess();
 
   if (platformOnly && !isPlatformAuthorized) {
     return <Navigate to={redirectTo} replace />;
   }
 
   if (module && !canViewModule(module)) {
-    // If Admin lacks module view permission, redirect to their home dashboard
-    const fallback = role === "admin" ? "/admin-front" : redirectTo;
-    return <Navigate to={fallback} replace />;
+    return <Navigate to={redirectTo} replace />;
   }
 
   return children ? <>{children}</> : <Outlet />;

@@ -9,5 +9,7 @@ router.post('/login', authController.login);
 router.post('/refresh', authController.refreshToken);
 router.post('/logout', authController.logout);
 router.post('/change-password', authMiddleware, authController.changePassword);
+router.get('/entitlements', authMiddleware, authController.getMyEntitlements);
+router.get('/access-revision', authMiddleware, authController.getAccessRevision);
 
 module.exports = router;

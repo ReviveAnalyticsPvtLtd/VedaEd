@@ -81,6 +81,7 @@ export default function TeacherCommunicationDashboard() {
           sentRes,
           notifsRes,
           complaintsRes,
+          inboxComplaintsRes,
           noticesRes,
           logsRes,
         ] = await Promise.all([
@@ -88,6 +89,7 @@ export default function TeacherCommunicationDashboard() {
           CommunicationAPI.getSentMessages(teacherId, "Teacher"),
           CommunicationAPI.getReceivedNotifications(teacherId, "Teacher").catch(() => ({ data: [] })),
           CommunicationAPI.getUserComplaints(teacherId, "Teacher"),
+          CommunicationAPI.getComplaints({ inbox: "true", limit: 100 }).catch(() => ({ data: [] })),
           CommunicationAPI.getNotices(),
           CommunicationAPI.getUserLogs(teacherId, "Teacher"),
         ]);
@@ -97,7 +99,11 @@ export default function TeacherCommunicationDashboard() {
         const messages = messagesRes?.data || [];
         const sentMessages = sentRes?.data || [];
         const notifs = notifsRes?.data || [];
-        const complaints = complaintsRes?.data || [];
+        const complaintMap = new Map();
+        [...(complaintsRes?.data || []), ...(inboxComplaintsRes?.data || [])].forEach((c) => {
+          if (c?._id) complaintMap.set(String(c._id), c);
+        });
+        const complaints = Array.from(complaintMap.values());
         const notices = noticesRes?.data || [];
         const logs = logsRes?.data || [];
 
@@ -160,10 +166,10 @@ export default function TeacherCommunicationDashboard() {
 
         // Complaint status donut
         const open = complaints.filter(
-          (c) => !c.status || c.status === "Open"
+          (c) => !["Resolved", "resolved", "Closed", "closed", "Rejected", "rejected"].includes(c.status)
         ).length;
         const resolved = complaints.filter(
-          (c) => c.status === "Resolved"
+          (c) => ["Resolved", "resolved", "Closed", "closed"].includes(c.status)
         ).length;
         setComplaintStatus([
           { name: "Open", value: open },

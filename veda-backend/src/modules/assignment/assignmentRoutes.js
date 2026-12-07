@@ -4,6 +4,10 @@ const assignmentControllers = require("./assignmentController.js");
 const { upload } = require("../../middleware/upload");
 const { teacherOnly } = require("../../middleware/auth");
 const authMiddleware = require("../../middleware/authMiddleware");
+const { requireModuleEntitlement } = require("../../middleware/permissionMiddleware");
+
+router.use(authMiddleware);
+router.use(requireModuleEntitlement("sis"));
 
 // Teacher routes
 router.post("/", authMiddleware, upload.single("document"), assignmentControllers.createAssignment);

@@ -418,10 +418,15 @@ const res = await complaintAPI.createComplaint(payload);
   return (
     <div className="p-0 m-0 min-h-screen">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold">Complaints</h2>
+        <div>
+          <h2 className="text-2xl font-bold">Complaints</h2>
+          <p className="text-sm text-gray-500">
+            Raise complaints against students or staff, track submitted complaints, and manage school-wide complaint resolution (Pending → Reviewed → Resolved / Rejected).
+          </p>
+        </div>
         <HelpInfo
           title="Admin Complaints Help"
-          description="Raise complaints against students or staff and manage all complaints."
+          description="Raise Complaint submits a new concern; My Complaints lists complaints raised by your account; Complaint Logs lists all school complaints for review, response, and resolution."
         />
       </div>
 

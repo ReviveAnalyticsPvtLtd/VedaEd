@@ -1,10 +1,17 @@
 const express = require("express");
 const router = express.Router();
 const authMiddleware = require("../../middleware/authMiddleware");
+const {
+  requireModuleEntitlement,
+  requireModulePermission,
+} = require("../../middleware/permissionMiddleware");
 const sectionController = require('./sectionController');
 
-router.post('/', authMiddleware, sectionController.createSection);
-router.get('/', authMiddleware, sectionController.getSections); // Changed from getAllSections to getSections
-router.delete("/:id", authMiddleware, sectionController.deleteSection);
+router.use(authMiddleware);
+router.use(requireModuleEntitlement("sis"));
+
+router.post('/', requireModulePermission("sis", "create"), sectionController.createSection);
+router.get('/', sectionController.getSections); // Changed from getAllSections to getSections
+router.delete("/:id", requireModulePermission("sis", "delete"), sectionController.deleteSection);
 
 module.exports = router;

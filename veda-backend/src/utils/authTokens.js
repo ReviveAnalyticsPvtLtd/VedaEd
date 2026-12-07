@@ -9,6 +9,7 @@ const {
   flattenPlatformPermissions,
   validatePlatformAdminForLogin,
 } = require("./platformAdminAuth");
+const { getSchoolModuleEntitlements } = require("../services/schoolEntitlementService");
 
 const ACCESS_TOKEN_EXPIRY = "7d";
 const ACCESS_TOKEN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
@@ -71,6 +72,8 @@ const buildAuthResponse = async (user) => {
 
   let permissions = [];
   let platformPermissions = null;
+  let platformPermissionsVersion = null;
+  let platformPermissionsUpdatedAt = null;
   let platformAdminProfile = null;
 
   if (normalizedRole === "admin") {
@@ -82,6 +85,8 @@ const buildAuthResponse = async (user) => {
     }
 
     platformPermissions = adminCheck.platformAdmin.permissions || [];
+    platformPermissionsVersion = Number(adminCheck.platformAdmin.permissionsVersion || 0);
+    platformPermissionsUpdatedAt = adminCheck.platformAdmin.permissionsUpdatedAt || null;
     platformAdminProfile = {
       adminType: adminCheck.platformAdmin.adminType,
       employeeId: adminCheck.platformAdmin.employeeId,
@@ -95,18 +100,27 @@ const buildAuthResponse = async (user) => {
   const session = await startActiveSession(user);
   const token = buildAccessToken(user, session.sessionId);
 
+  const schoolEntitlements =
+    normalizedRole === "superadmin"
+      ? null
+      : await getSchoolModuleEntitlements(user.schoolId);
+
   return {
     token,
     sessionId: session.sessionId,
     role: roleName,
     permissions,
     platformPermissions,
+    platformPermissionsVersion,
+    platformPermissionsUpdatedAt,
+    schoolEntitlements,
     user: {
       _id: user._id,
       name: user.name,
       email: user.email,
       role: roleName,
       refId: user.refId,
+      schoolId: user.schoolId || null,
       profilePicture: user.profilePicture,
       ...(platformAdminProfile || {}),
     },
@@ -271,11 +285,18 @@ const rotateRefreshToken = async (rawRefreshToken) => {
     { $set: { lastLogin: new Date() } }
   );
 
+  const refreshRole = String(user.roleId?.name || user.roleId || "").toLowerCase();
+  const schoolEntitlements =
+    refreshRole === "superadmin"
+      ? null
+      : await getSchoolModuleEntitlements(user.schoolId);
+
   return {
     token: newAccessToken,
     sessionId: activeSession.sessionId,
     refreshToken: newRefresh.refreshToken,
     refreshTokenExpiresAt: newRefresh.refreshTokenExpiresAt,
+    schoolEntitlements,
     user: {
       _id: user._id,
       name: user.name,

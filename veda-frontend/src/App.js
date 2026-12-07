@@ -4,6 +4,8 @@ import ProtectedRoute from "./wrapper/ProtectedRoute";
 import SetupGuard from "./wrapper/SetupGuard";
 import ChatWidget from "./components/Chatbot/ChatWidget";
 import PageNotFound from "./components/PageNotFound";
+import Unauthorized from "./components/Unauthorized";
+import ModuleAccessGuard from "./access/ModuleAccessGuard";
 
 
 // Layouts
@@ -938,15 +940,21 @@ function App() {
       </Route>
       
 
-<Route
-  path="/parent-calendar"
-  element={<ParentCalendarDashboardLayout />}
->
-  <Route index element={<ParentAnnualCalendar />} />
+<Route element={<ProtectedRoute allowedRoles={["parent"]} />}>
+  <Route element={<ModuleAccessGuard module="calendar" />}>
+    <Route
+      path="/parent-calendar"
+      element={<ParentCalendarDashboardLayout />}
+    >
+      <Route index element={<ParentAnnualCalendar />} />
+    </Route>
+  </Route>
 </Route>
 
 {/* ===== ADMIN FEES ROUTES ===== */}
-        <Route path="/admin/fees" element={<AdminFeesLayout />}>
+      <Route element={<ProtectedRoute allowedRoles={["admin", "staff"]} />}>
+        <Route element={<ModuleAccessGuard module="fees" />}>
+          <Route path="/admin/fees" element={<AdminFeesLayout />}>
           
           {/* Dashboard */}
           <Route index element={<AdminFeesDashboard />} />
@@ -971,22 +979,29 @@ function App() {
           <Route path="carry-forward" element={<FeeCarryForward />} />
           <Route path="reminder" element={<FeeReminder />} />
 
+          </Route>
         </Route>
+      </Route>
 
    {/* Parent Fees Module */}
-        <Route path="/parent/fees" element={<ParentFeesLayout />}>
-          <Route index element={<FeesOverview />} />
-          <Route path="pay" element={<PayFees />} />
-          <Route path="history" element={<PaymentHistory />} />
-            <Route path="details" element={<ParentFeesFeeDetails />} />
-  <Route path="pending" element={<ParentFeesPendingDues />} />
-  <Route path="receipts" element={<ParentFeesReceipts />} />
-  <Route path="payment/:id" element={<ParentFeesPaymentDetails />} />
+      <Route element={<ProtectedRoute allowedRoles={["parent"]} />}>
+        <Route element={<ModuleAccessGuard module="fees" />}>
+          <Route path="/parent/fees" element={<ParentFeesLayout />}>
+            <Route index element={<FeesOverview />} />
+            <Route path="pay" element={<PayFees />} />
+            <Route path="history" element={<PaymentHistory />} />
+              <Route path="details" element={<ParentFeesFeeDetails />} />
+            <Route path="pending" element={<ParentFeesPendingDues />} />
+            <Route path="receipts" element={<ParentFeesReceipts />} />
+            <Route path="payment/:id" element={<ParentFeesPaymentDetails />} />
+          </Route>
         </Route>
+      </Route>
 
       {/* ================= ADMIN SIS ================= */}
       <Route element={<ProtectedRoute allowedRoles={["admin", "staff"]} />}>
-        <Route path="/admin" element={<DashboardLayout />}>
+        <Route element={<ModuleAccessGuard module="sis" />}>
+          <Route path="/admin" element={<DashboardLayout />}>
           <Route index element={<Dashboard />} />
           <Route path="students" element={<Student />} />
           <Route path="student-profile/:id" element={<StudentProfile />} />
@@ -1035,10 +1050,12 @@ function App() {
             />
           </Route>
         </Route>
+        </Route>
       </Route>
       {/* ================= TEACHER SIS ================= */}
       <Route element={<ProtectedRoute allowedRoles={["teacher"]} />}>
-        <Route path="/teacher" element={<TeacherDashboardLayout />}>
+        <Route element={<ModuleAccessGuard module="sis" />}>
+          <Route path="/teacher" element={<TeacherDashboardLayout />}>
           <Route index element={<TeacherHome />} />
           <Route path="classes" element={<TeacherClassesPage />} />
           <Route path="attendance" element={<TeacherAttendance />}>
@@ -1048,7 +1065,7 @@ function App() {
           </Route>
           <Route path="assignment" element={<TeacherAssignment />} />
           <Route path="assignment/create" element={<CreateAssignment />} />
-          <Route path="exams" element={<TeacherExams />} />
+          <Route path="exams" element={<ModuleAccessGuard module="exams"><TeacherExams /></ModuleAccessGuard>} />
           <Route path="timetable" element={<TTimetable />}>
             <Route index element={<Navigate to="my" replace />} />
             <Route path="my" element={<TeacherMyTimetable />} />
@@ -1057,28 +1074,30 @@ function App() {
           {/* Teacher SIS Routes */}
           <Route
             path="/teacher/gradebook"
-            element={<Gradebook />}
+            element={<ModuleAccessGuard module="gradebook"><Gradebook /></ModuleAccessGuard>}
           />
           <Route path="discipline" element={<TeacherDiscipline />} />
 
           <Route path="activities" element={<Activities />} />
 
-          <Route path="communication" element={<TeacherCommunicationPage />} />
+          <Route path="communication" element={<ModuleAccessGuard module="communication"><TeacherCommunicationPage /></ModuleAccessGuard>} />
           <Route path="profile" element={<TeacherProfile />} />
           <Route path="student-profile" element={<TeacherStudentProfile />} />
           <Route path="student-health" element={<TeacherStudentHealth />} />
+          </Route>
         </Route>
       </Route>
 
       {/* ================= STUDENT SIS ================= */}
       <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
-        <Route path="/student" element={<StudentDashboardLayout />}>
+        <Route element={<ModuleAccessGuard module="sis" />}>
+          <Route path="/student" element={<StudentDashboardLayout />}>
           <Route index element={<StudentDashboard />} />
           <Route path="classes" element={<MyClasses />} />
           <Route path="curriculum" element={<Curriculum />} />
           <Route path="timetable" element={<StudentMyTimetable />} />
           <Route path="assignments" element={<Assignments />} />
-          <Route path="exams" element={<Exams />} />
+          <Route path="exams" element={<ModuleAccessGuard module="exams"><Exams /></ModuleAccessGuard>} />
           <Route path="profile" element={<StudentProfilePage />} />
           <Route path="/student/activities" element={<StudentActivities />} />
           <Route
@@ -1087,33 +1106,37 @@ function App() {
           />
 
           <Route path="attendance" element={<StudentAttendance />} />
+          </Route>
         </Route>
       </Route>
 
       {/* ================= PARENT SIS ================= */}
       <Route element={<ProtectedRoute allowedRoles={["parent"]} />}>
-        <Route path="/parent" element={<ParentDashboardLayout />}>
+        <Route element={<ModuleAccessGuard module="sis" />}>
+          <Route path="/parent" element={<ParentDashboardLayout />}>
           <Route index element={<ParentDashboard />} />
           <Route path="classes" element={<ParentClasses />} />
           <Route path="curriculum" element={<ParentCurriculum />} />
           <Route path="timetable" element={<ParentTimetable />} />
           <Route path="attendance" element={<ParentAttendance />} />
           <Route path="assignments" element={<ParentAssignments />} />
-          <Route path="exams" element={<ParentExams />} />
+          <Route path="exams" element={<ModuleAccessGuard module="exams"><ParentExams /></ModuleAccessGuard>} />
           <Route path="child-activities" element={<ParentChildActivities />} />
           <Route path="/parent/health" element={<ChildHealthRecord />} />
 
           <Route path="profile" element={<ParentProfilePage />} />
-          <Route path="fees" element={<ParentFees />} />
-          <Route path="communication" element={<ParentCommunication />} />
+          <Route path="fees" element={<ModuleAccessGuard module="fees"><ParentFees /></ModuleAccessGuard>} />
+          <Route path="communication" element={<ModuleAccessGuard module="communication"><ParentCommunication /></ModuleAccessGuard>} />
           <Route path="activities" element={<ParentActivities />} />
 
+          </Route>
         </Route>
       </Route>
 
       {/* ================= COMMUNICATION ================= */}
-      <Route path="/communication/*" element={<CommunicationAdminLayout />
-      }>
+      <Route element={<ProtectedRoute allowedRoles={["admin", "superadmin"]} />}>
+        <Route element={<ModuleAccessGuard module="communication" />}>
+          <Route path="/communication/*" element={<CommunicationAdminLayout />}>
         <Route index element={<CommunicationAdminDashboard />} />
         <Route path="logs" element={<Logs />}>
           <Route index element={<AllLogs />} />
@@ -1133,39 +1156,54 @@ function App() {
           <Route path="templates" element={<Templates />} />
         </Route>
         <Route path="complaints" element={<AdminComplaints />} />
+          </Route>
+        </Route>
       </Route>
 
-      <Route path="/student/communication" element={<CommunicationStudentLayout />}>
-        <Route index element={<CommunicationStudentDashboard />} />
-        <Route path="dashboard" element={<CommunicationStudentDashboard />} />
-        <Route path="logs" element={<StudentLogs />} />
-        <Route path="notices" element={<StudentNotices />} />
-        <Route path="messages" element={<StudentMessages />} />
-        <Route path="complaints" element={<StudentComplaints />} />
+      <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
+        <Route element={<ModuleAccessGuard module="communication" />}>
+          <Route path="/student/communication" element={<CommunicationStudentLayout />}>
+            <Route index element={<CommunicationStudentDashboard />} />
+            <Route path="dashboard" element={<CommunicationStudentDashboard />} />
+            <Route path="logs" element={<StudentLogs />} />
+            <Route path="notices" element={<StudentNotices />} />
+            <Route path="messages" element={<StudentMessages />} />
+            <Route path="complaints" element={<StudentComplaints />} />
+          </Route>
+        </Route>
       </Route>
 
-      <Route path="/teacher-communication" element={<TeacherCommunicationLayout />}>
-        <Route index element={<TeacherCommunicationDashboard />} />
-        <Route path="dashboard" element={<TeacherCommunicationDashboard />} />
+      <Route element={<ProtectedRoute allowedRoles={["teacher", "staff"]} />}>
+        <Route element={<ModuleAccessGuard module="communication" />}>
+          <Route path="/teacher-communication" element={<TeacherCommunicationLayout />}>
+            <Route index element={<TeacherCommunicationDashboard />} />
+            <Route path="dashboard" element={<TeacherCommunicationDashboard />} />
 
-        <Route path="logs" element={<TeacherLogs />} />
-        <Route path="notices" element={<TeacherNotices />} />
-        <Route path="messages" element={<TeacherMessages />} />
-        <Route path="complaints" element={<TeacherComplaints />} />
+            <Route path="logs" element={<TeacherLogs />} />
+            <Route path="notices" element={<TeacherNotices />} />
+            <Route path="messages" element={<TeacherMessages />} />
+            <Route path="complaints" element={<TeacherComplaints />} />
+          </Route>
+        </Route>
       </Route>
 
-      <Route path="/parent/communication" element={<CommunicationParentLayout />}>
-        <Route index element={<CommunicationParentDashboard />} />
-        <Route path="dashboard" element={<CommunicationParentDashboard />} />
-        <Route path="logs" element={<ParentLogs />} />
-        <Route path="notices/*" element={<ParentNotices />} />
-        <Route path="messages/*" element={<ParentMessages />} />
-        <Route path="complaints" element={<ParentComplaints />} />
+      <Route element={<ProtectedRoute allowedRoles={["parent"]} />}>
+        <Route element={<ModuleAccessGuard module="communication" />}>
+          <Route path="/parent/communication" element={<CommunicationParentLayout />}>
+            <Route index element={<CommunicationParentDashboard />} />
+            <Route path="dashboard" element={<CommunicationParentDashboard />} />
+            <Route path="logs" element={<ParentLogs />} />
+            <Route path="notices/*" element={<ParentNotices />} />
+            <Route path="messages/*" element={<ParentMessages />} />
+            <Route path="complaints" element={<ParentComplaints />} />
+          </Route>
+        </Route>
       </Route>
 
       {/* ================= HR, RECEPTIONIST, ADMISSION  ================= */}
       <Route element={<ProtectedRoute allowedRoles={["hr", "admin"]} />}>
-        <Route path="/hr" element={<HRDashboardLayout />}>
+        <Route element={<ModuleAccessGuard module="hr" />}>
+          <Route path="/hr" element={<HRDashboardLayout />}>
           <Route index element={<HRDashboard />} />
           <Route path="dashboard" element={<HRDashboard />} />
           <Route path="staff-directory" element={<StaffDirectory />} />
@@ -1183,11 +1221,13 @@ function App() {
           <Route path="talent-acquisition/vacancy" element={<VacancyDashboard />} />
           <Route path="talent-acquisition/pipeline" element={<ApplicationPipeline />} />
           <Route path="talent-acquisition/apply" element={<CandidateForm />} />
+          </Route>
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute allowedRoles={["receptionist", "admin"]} />}>
-        <Route path="/receptionist" element={<ReceptionistDashboardLayout />}>
+        <Route element={<ModuleAccessGuard module="admission" />}>
+          <Route path="/receptionist" element={<ReceptionistDashboardLayout />}>
           <Route index element={<ReceptionDashboard />} />
           <Route path="admission-enquiry" element={<ReceptionistAdmissionEnquiry />} />
           <Route path="visitor-book" element={<VisitorBook />} />
@@ -1195,11 +1235,13 @@ function App() {
           <Route path="student-details" element={<StudentDetails />} />
           <Route path="staff-directory" element={<ReceptionistStaffDirectory />} />
           <Route path="zoom-live-classes" element={<ZoomLiveClasses />} />
+          </Route>
         </Route>
       </Route>
 
       <Route element={<ProtectedRoute allowedRoles={["admission", "admin"]} />}>
-        <Route path="/admission" element={<AdmissionDashboardLayout />}>
+        <Route element={<ModuleAccessGuard module="admission" />}>
+          <Route path="/admission" element={<AdmissionDashboardLayout />}>
           <Route index element={<AdmissionDashboard />} />
           <Route path="admission-enquiry" element={<AdmissionEnquiry />} />
           <Route path="admission-form" element={<AdmissionForm />} />
@@ -1226,16 +1268,18 @@ function App() {
           element={<VacancySetup />}
         />
         <Route path="/admission/final-students" element={<FinalStudentList />} />
- <Route
+       <Route
   path="final-student-profile/:id"
   element={<FinalStudentProfile />}
 />
 
+        </Route>
       </Route>
     </Route>
 
      <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
-     <Route path="/admin/calendar" element={<AdminCalendarLayout />}>
+       <Route element={<ModuleAccessGuard module="calendar" />}>
+         <Route path="/admin/calendar" element={<AdminCalendarLayout />}>
   
   {/* Default redirect */}
   <Route index element={<Navigate to="annual" />} />
@@ -1245,30 +1289,41 @@ function App() {
   <Route path="event-setup" element={<EventSetup />} />
   <Route path="year-setup" element={<AnnualYearSetup />} />
 
-</Route>
+         </Route>
+       </Route>
      </Route>
 
 
       {/* ==== TEACHER ==== */}
       {/* ==== TEACHER CALENDAR ==== */}
-<Route
-  path="/teacher/calendar"
-  element={<TeacherCalendarDashboardLayout />}
->
-  <Route index element={<TeacherAnnualCalendar />} />
-  <Route path=":id" element={<TeacherAnnualCalendar />} />
-</Route>
+      <Route element={<ProtectedRoute allowedRoles={["teacher", "staff"]} />}>
+        <Route element={<ModuleAccessGuard module="calendar" />}>
+          <Route
+            path="/teacher/calendar"
+            element={<TeacherCalendarDashboardLayout />}
+          >
+            <Route index element={<TeacherAnnualCalendar />} />
+            <Route path=":id" element={<TeacherAnnualCalendar />} />
+          </Route>
+        </Route>
+      </Route>
 
       {/* ==== STUDENT CALENDAR ==== */}
-<Route
-  path="/student/calendar"
-  element={<StudentCalendarDashboardLayout />}
->
-  <Route index element={<StudentAnnualCalendar />} />
-  <Route path=":id" element={<StudentAnnualCalendar />} />
-</Route>
+      <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
+        <Route element={<ModuleAccessGuard module="calendar" />}>
+          <Route
+            path="/student/calendar"
+            element={<StudentCalendarDashboardLayout />}
+          >
+            <Route index element={<StudentAnnualCalendar />} />
+            <Route path=":id" element={<StudentAnnualCalendar />} />
+          </Route>
+        </Route>
+      </Route>
       {/* ================= TRANSPORT ROUTES ================= */}
-      <Route path="/admin/transport" element={<TransportDashboardLayout />}>
+      <Route element={<ProtectedRoute allowedRoles={["admin", "transport"]} />}>
+        <Route element={<ModuleAccessGuard module="transport" />}>
+          <Route path="/admin/transport" element={<TransportDashboardLayout />}>
         <Route index element={<TransportDashboard />} />
         <Route path="driver-admission" element={<DriverAdmission />} />
         <Route path="fees-master" element={<FeesMaster />} />
@@ -1281,26 +1336,36 @@ function App() {
           path="student-transport-fees"
           element={<StudentTransportFees />}
         />
+          </Route>
+        </Route>
       </Route>
 
       {/* ================= STUDENT TRANSPORT ================= */}
-      <Route
-        path="/student/transport"
-        element={<StudentTransportLayout />}
-      >
-        <Route index element={<StudentTransportRoute />} />
+      <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
+        <Route element={<ModuleAccessGuard module="transport" />}>
+          <Route
+            path="/student/transport"
+            element={<StudentTransportLayout />}
+          >
+            <Route index element={<StudentTransportRoute />} />
+          </Route>
+        </Route>
       </Route>
 
       {/* ================= PARENT TRANSPORT ================= */}
-      <Route
-        path="/parent/transport"
-        element={<ParentTransportLayout />}
-      >
-        <Route index element={<ParentTransportRoute />} />
-        <Route
-          path="request-change-route"
-          element={<RequestChangeRoute />}
-        />
+      <Route element={<ProtectedRoute allowedRoles={["parent"]} />}>
+        <Route element={<ModuleAccessGuard module="transport" />}>
+          <Route
+            path="/parent/transport"
+            element={<ParentTransportLayout />}
+          >
+            <Route index element={<ParentTransportRoute />} />
+            <Route
+              path="request-change-route"
+              element={<RequestChangeRoute />}
+            />
+          </Route>
+        </Route>
       </Route>
 
 
@@ -1549,7 +1614,8 @@ function App() {
         element={<InstitutionSetup />}
       />
 
-      {/* DEFAULT */}
+      {/* UNAUTHORIZED & DEFAULT */}
+      <Route path="/unauthorized" element={<Unauthorized />} />
       <Route
         path="*"
         element={<PageNotFound />}

@@ -21,8 +21,9 @@ useEffect(() => {
 useEffect(() => {
   const fetchNotices = async () => {
     if (!user) return;
+    const pId = user.refId || user._id;
     try {
-      const response = await CommunicationAPI.getPublishedNotices(user._id, user.role || "Parent");
+      const response = await CommunicationAPI.getPublishedNotices(pId, "Parent");
       const data = response.data || [];
       setNotices(data);
     } catch (error) {
@@ -151,7 +152,15 @@ const openNotice = (notice) => {
                   <div className="flex flex-wrap items-center gap-4  text-gray-500">
                     <div className="flex items-center gap-1">
                       <FiUser />
-                      <span>{notice.author?.personalInfo?.name || "School Admin"}</span>
+                      <span>
+                        {notice.authorName ||
+                          notice.senderName ||
+                          notice.author?.personalInfo?.name ||
+                          notice.author?.name ||
+                          notice.senderRole ||
+                          notice.authorModel ||
+                          "Staff"}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1">
                       <FiCalendar />

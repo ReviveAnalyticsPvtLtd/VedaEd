@@ -127,7 +127,7 @@ export default function Login() {
 
       const response = await axios.post(`${config.API_BASE_URL}/auth/login`, body);
 
-      const { role } = response.data;
+      const { role, schoolEntitlements } = response.data;
 
       // Per-tab storage: this login never touches another tab's identity.
       setAuthSession(response.data);
@@ -137,6 +137,13 @@ export default function Login() {
         setError("This tab could not verify its session. Please sign in again.");
         return;
       }
+
+      if (schoolEntitlements && typeof schoolEntitlements === "object") {
+        localStorage.setItem("schoolEntitlements", JSON.stringify(schoolEntitlements));
+      } else {
+        localStorage.removeItem("schoolEntitlements");
+      }
+      window.dispatchEvent(new Event("auth-session-updated"));
 
       if (role === "superadmin") {
         try {

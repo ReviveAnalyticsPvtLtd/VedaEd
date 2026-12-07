@@ -9,6 +9,7 @@ import ProfileAvatar from "../components/ProfileAvatar";
 import Pagination from "../components/common/Pagination";
 
 import api from "../services/apiClient";
+import { useAccess } from "../access/useAccess";
 import { isToastErrorMessage, toastBannerClassName } from "../utils/toastMessageStyle";
 import { getLatestPassportPhotoUrlFromDocs } from "../utils/studentProfileMedia";
 import { getStudentProfilePath } from "../utils/navigationHelper";
@@ -67,6 +68,10 @@ export default function Student() {
   const [showClassDropdown, setShowClassDropdown] = useState(false);
   const [showSectionDropdown, setShowSectionDropdown] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const { can } = useAccess();
+  const canCreateStudent = can("create", "students");
+  const canEditStudent = can("edit", "students");
+  const canDeleteStudent = can("delete", "students");
   const [successMsg, setSuccessMsg] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [loginPage, setLoginPage] = useState(1);
@@ -988,51 +993,55 @@ Sections:
                       Export Excel
                     </button>
 
-                    <button
-                      onClick={handleBulkDelete}
-                      className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
-                    >
-                      <FiTrash2 className="text-sm" />
-                      Delete
-                    </button>
+                    {canDeleteStudent && (
+                      <button
+                        onClick={handleBulkDelete}
+                        className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
+                      >
+                        <FiTrash2 className="text-sm" />
+                        Delete
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             </div>
 
             {/* Add Student */}
-            <div className="ml-auto relative" ref={dropdownRef}>
-              <button
-                onClick={() => setShowOptions(!showOptions)}
-                className="bg-blue-600 text-white px-4 py-2 rounded-md flex items-center gap-1"
-              >
-                <FiPlus /> Add Student
-              </button>
+            {canCreateStudent && (
+              <div className="ml-auto relative" ref={dropdownRef}>
+                <button
+                  onClick={() => setShowOptions(!showOptions)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-md flex items-center gap-1"
+                >
+                  <FiPlus /> Add Student
+                </button>
 
-              {showOptions && (
-                <div className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-20 text-sm">
-                  <button
-                    onClick={() => {
-                      setShowForm(true);
-                      setShowOptions(false);
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100"
-                  >
-                    <FiPlus className="inline-block mr-2" /> Add Manually
-                  </button>
+                {showOptions && (
+                  <div className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-20 text-sm">
+                    <button
+                      onClick={() => {
+                        setShowForm(true);
+                        setShowOptions(false);
+                      }}
+                      className="block w-full text-left px-4 py-2 hover:bg-gray-100"
+                    >
+                      <FiPlus className="inline-block mr-2" /> Add Manually
+                    </button>
 
-                  <label className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer">
-                    <FiUpload className="inline-block mr-2" /> Import Excel
-                    <input
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      onChange={handleImport}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
+                    <label className="block w-full text-left px-4 py-2 hover:bg-gray-100 cursor-pointer">
+                      <FiUpload className="inline-block mr-2" /> Import Excel
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleImport}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 rounded-md border border-gray-100 sm:border-0">
@@ -1122,21 +1131,23 @@ Sections:
                     >
                       <FiSearch />
                     </button>
-                    <button
-                      className="text-red-500 ml-2"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            "Are you sure you want to delete this student?"
-                          )
-                        ) {
-                          handleDelete(s._id);
-                        }
-                      }}
-                      title="Delete"
-                    >
-                      <FiTrash2 />
-                    </button>
+                    {canDeleteStudent && (
+                      <button
+                        className="text-red-500 ml-2"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "Are you sure you want to delete this student?"
+                            )
+                          ) {
+                            handleDelete(s._id);
+                          }
+                        }}
+                        title="Delete"
+                      >
+                        <FiTrash2 />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1317,32 +1328,36 @@ Sections:
                       })()}
                     </td>
                     <td className="p-2 border">
-                      <button
-                        type="button"
-                        className="text-blue-500"
-                        onClick={() => {
-                          setEditingPassword(s);
-                          setShowPasswordModal(true);
-                        }}
-                        title="Edit password"
-                      >
-                        <FiEdit />
-                      </button>
-                      <button
-                        className="text-red-500 ml-2"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "Are you sure you want to delete this login?"
-                            )
-                          ) {
-                            handleDelete(s._id);
-                          }
-                        }}
-                        title="Delete"
-                      >
-                        <FiTrash2 />
-                      </button>
+                      {canEditStudent && (
+                        <button
+                          type="button"
+                          className="text-blue-500"
+                          onClick={() => {
+                            setEditingPassword(s);
+                            setShowPasswordModal(true);
+                          }}
+                          title="Edit password"
+                        >
+                          <FiEdit />
+                        </button>
+                      )}
+                      {canDeleteStudent && (
+                        <button
+                          className="text-red-500 ml-2"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Are you sure you want to delete this login?"
+                              )
+                            ) {
+                              handleDelete(s._id);
+                            }
+                          }}
+                          title="Delete"
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

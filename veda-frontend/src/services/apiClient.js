@@ -100,6 +100,16 @@ export function terminateSession(messageOrOptions) {
       : DEFAULT_SESSION_EXPIRED_MESSAGE);
 
   clearAuthStorage();
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.removeItem("schoolEntitlements");
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event("auth-session-updated"));
+    }
+  } catch (_) {
+    // Ignore storage/event errors.
+  }
   setAuthFlashMessage(message);
   refreshPromise = null;
 
@@ -214,6 +224,22 @@ export async function refreshSessionToken() {
         sessionId: identity.sessionId || getAuthSessionId(),
         userId: identity.userId,
       });
+
+      if (data.schoolEntitlements && typeof data.schoolEntitlements === "object") {
+        try {
+          if (typeof window !== "undefined" && window.localStorage) {
+            window.localStorage.setItem(
+              "schoolEntitlements",
+              JSON.stringify(data.schoolEntitlements)
+            );
+          }
+          if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+            window.dispatchEvent(new Event("auth-session-updated"));
+          }
+        } catch (_) {
+          // Ignore storage/event errors.
+        }
+      }
 
       return newToken;
     } catch (error) {

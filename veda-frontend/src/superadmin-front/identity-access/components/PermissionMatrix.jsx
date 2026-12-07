@@ -1,3 +1,7 @@
+import { useEffect, useRef } from "react";
+
+const PERMISSION_FIELDS = ["view", "create", "edit", "delete"];
+
 export default function PermissionMatrix({
   permissions = [],
   onChange,
@@ -5,6 +9,22 @@ export default function PermissionMatrix({
   title = "Permission Review",
 }) {
   const rows = permissions.length ? permissions : [];
+  const selectAllRef = useRef(null);
+
+  const totalCount = rows.length * PERMISSION_FIELDS.length;
+  const selectedCount = rows.reduce(
+    (count, row) =>
+      count + PERMISSION_FIELDS.filter((field) => !!row[field]).length,
+    0
+  );
+  const allSelected = totalCount > 0 && selectedCount === totalCount;
+  const partiallySelected = selectedCount > 0 && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = partiallySelected;
+    }
+  }, [partiallySelected]);
 
   const toggle = (index, field) => {
     if (readOnly || !onChange) return;
@@ -14,10 +34,30 @@ export default function PermissionMatrix({
     onChange(next);
   };
 
+  const toggleAll = () => {
+    if (readOnly || !onChange || totalCount === 0) return;
+    const nextValue = !allSelected;
+    onChange(
+      rows.map((row) => ({
+        ...row,
+        ...PERMISSION_FIELDS.reduce(
+          (acc, field) => ({ ...acc, [field]: nextValue }),
+          {}
+        ),
+      }))
+    );
+  };
+
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-4 border-b border-gray-100">
+      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
         <h3 className="text-base font-semibold text-indigo-900">{title}</h3>
+        <p className="text-xs text-gray-500 mt-1">
+          Controls module-level record and operational actions: <strong>View</strong> (view pages, lists &amp; exports),{" "}
+          <strong>Create</strong> (add or import records), <strong>Edit</strong> (update details, status &amp; assignments),{" "}
+          and <strong>Delete</strong> (remove records). <strong>Students</strong> governs student/parent record actions, while{" "}
+          <strong>SIS</strong> governs classes, timetables, staff &amp; attendance.
+        </p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -34,7 +74,7 @@ export default function PermissionMatrix({
             {rows.map((row, index) => (
               <tr key={row.module} className="border-t border-gray-100">
                 <td className="px-5 py-3 font-medium text-gray-800">{row.module}</td>
-                {["view", "create", "edit", "delete"].map((field) => (
+                {PERMISSION_FIELDS.map((field) => (
                   <td key={field} className="px-4 py-3 text-center">
                     <input
                       type="checkbox"

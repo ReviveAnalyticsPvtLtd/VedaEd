@@ -56,12 +56,10 @@ export default function PostNotices() {
           targetAudience = "staff";
       }
 
-      // Prepare notice data for backend
+      // Prepare notice data for backend (backend derives authoritative sender from session)
       const noticeData = {
         title: title.trim(),
         content: message.trim(),
-        author: currentUserId,
-        authorModel: "Staff",
         category: "general",
         priority: "medium",
         targetAudience: targetAudience,
@@ -74,11 +72,6 @@ export default function PostNotices() {
         tags: selectedRoles,
         status: "draft",
       };
-
-      // For safety, fall back to the previously used working id if no user is loaded
-      if (!noticeData.author) {
-        noticeData.author = "68c1b2977fa6e0a4c8af3242";
-      }
 
       // Upload attachment if provided
       if (attachmentFile) {
@@ -146,7 +139,12 @@ export default function PostNotices() {
 
   return (
     <div>
-      <h3 className="text-lg font-semibold mb-4">Post Notices (Teacher)</h3>
+      <div className="mb-4">
+        <h3 className="text-lg font-semibold">Post Notices (Teacher)</h3>
+        <p className="text-xs text-gray-500 mt-0.5">
+          Publish school or class announcements to selected roles. Drafts remain unpublished until sent; selecting Send Now delivers immediately.
+        </p>
+      </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block font-medium text-gray-700 mb-1">

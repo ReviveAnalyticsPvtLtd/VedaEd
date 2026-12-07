@@ -52,37 +52,49 @@ export default function NoticesOverview() {
 
         const data = res?.data || [];
 
-        const mapped = data.map((n) => ({
-          id: n._id,
-          title: n.title || "Untitled Notice",
-          message: n.content || "",
-          sender: n.authorName || "Unknown",
-          sentDate: n.createdAt,
-          publishDate: n.publishDate || n.createdAt,
+        const mapped = data.map((n) => {
+          const authorRefId = String(n.author?._id || n.author || "");
+          const senderRole =
+            n.senderRole ||
+            n.author?.personalInfo?.role ||
+            (n.authorModel === "Staff" ? "Staff" : n.authorModel) ||
+            "Admin";
+          const senderName =
+            n.senderName ||
+            n.author?.personalInfo?.name ||
+            n.author?.name ||
+            "";
+          return {
+            id: n._id,
+            title: n.title || "Untitled Notice",
+            message: n.content || "",
+            sender: senderName ? `${senderName} (${senderRole})` : senderRole,
+            sentDate: n.createdAt,
+            publishDate: n.publishDate || n.createdAt,
 
-          roles: n.tags || n.targetRoles || [],
+            roles: n.tags || n.targetRoles || [],
 
-          channels: n.targetChannels || ["In-app"],
+            channels: n.targetChannels || ["In-app"],
 
-          attachment:
-            n.attachment?.filename || null,
+            attachment:
+              n.attachment?.filename || null,
 
-          isRead:
-            n.viewedBy?.some(
-              (v) =>
-                v?.userId === currentUser.id ||
-                v?.clerkId === currentUser.id
-            ) || false,
+            isRead:
+              n.views?.some(
+                (v) =>
+                  String(v?.user || v?.userId || "") === String(currentUser.id)
+              ) || false,
 
-          priority: n.priority || "medium",
+            priority: n.priority || "medium",
 
-          status: n.status || "published",
+            status: n.status || "published",
 
-          type:
-            n.authorId === currentUser.id
-              ? "sent"
-              : "received",
-        }));
+            type:
+              authorRefId === String(currentUser.id)
+                ? "sent"
+                : "received",
+          };
+        });
 
         setNotices(mapped);
       } catch (error) {

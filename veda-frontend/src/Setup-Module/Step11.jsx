@@ -1,4 +1,5 @@
 import React from "react";
+import { FiBell, FiMail, FiMessageCircle, FiSmartphone } from "react-icons/fi";
 import SetupWizardLayout from "./components/SetupWizardLayout";
 import SetupProgressBar from "./components/SetupProgressBar";
 import SetupWizardFooter from "./components/SetupWizardFooter";
@@ -14,25 +15,25 @@ import { toastBannerClassName } from "../utils/toastMessageStyle";
 const CHANNELS = [
   {
     key: "email",
-    icon: "✉️",
+    icon: FiMail,
     label: "Email",
     desc: "Send announcements, receipts, results, and official communication.",
   },
   {
     key: "sms",
-    icon: "📱",
+    icon: FiSmartphone,
     label: "SMS",
     desc: "Fast alerts for attendance, fees, emergencies, and short notifications.",
   },
   {
     key: "whatsapp",
-    icon: "💬",
+    icon: FiMessageCircle,
     label: "WhatsApp",
     desc: "Parent-friendly alerts, reminders, updates, and broadcast messages.",
   },
   {
     key: "pushInApp",
-    icon: "🔔",
+    icon: FiBell,
     label: "Push / In-app",
     desc: "Portal and app notifications for parents, students, and teachers.",
   },
@@ -269,28 +270,36 @@ const Step11 = () => {
             badge="Required"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {CHANNELS.map((ch) => (
-                <div
-                  key={ch.key}
-                  className={`flex items-start justify-between gap-3 rounded-xl border p-4 transition ${
-                    form.communicationChannels[ch.key]
-                      ? "border-setup-primary bg-blue-50"
-                      : "border-setup-border bg-white"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-lg">{ch.icon}</span>
-                      <p className="text-sm font-semibold text-setup-heading">{ch.label}</p>
+              {CHANNELS.map((ch) => {
+                const ChannelIcon = ch.icon;
+                return (
+                  <div
+                    key={ch.key}
+                    className={`flex items-start justify-between gap-3 rounded-xl border p-4 transition ${
+                      form.communicationChannels[ch.key]
+                        ? "border-setup-primary bg-blue-50"
+                        : "border-setup-border bg-white"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-setup-primary"
+                          aria-hidden
+                        >
+                          <ChannelIcon className="h-4 w-4" />
+                        </span>
+                        <p className="text-sm font-semibold text-setup-heading">{ch.label}</p>
+                      </div>
+                      <p className="mt-1 text-xs text-setup-muted">{ch.desc}</p>
                     </div>
-                    <p className="mt-1 text-xs text-setup-muted">{ch.desc}</p>
+                    <Toggle
+                      checked={form.communicationChannels[ch.key]}
+                      onChange={() => toggleChannel(ch.key)}
+                    />
                   </div>
-                  <Toggle
-                    checked={form.communicationChannels[ch.key]}
-                    onChange={() => toggleChannel(ch.key)}
-                  />
-                </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
 

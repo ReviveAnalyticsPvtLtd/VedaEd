@@ -2,18 +2,25 @@ const express = require("express");
 const router = express.Router();
 const attendanceControllers = require("./attendenceController");
 const authMiddleware = require("../../middleware/authMiddleware");
+const {
+  requireModuleEntitlement,
+  requireModulePermission,
+} = require("../../middleware/permissionMiddleware");
+
+router.use(authMiddleware);
+router.use(requireModuleEntitlement("sis"));
 
 // Statistics
-router.get("/summary", authMiddleware, attendanceControllers.getAttendanceSummary);
-router.get("/recent", authMiddleware, attendanceControllers.getRecentAttendance);
-router.get("/weekly", authMiddleware, attendanceControllers.getWeeklyStats); 
+router.get("/summary", attendanceControllers.getAttendanceSummary);
+router.get("/recent", attendanceControllers.getRecentAttendance);
+router.get("/weekly", attendanceControllers.getWeeklyStats); 
 
 // By Class
-router.post("/class", authMiddleware, attendanceControllers.markClassAttendance); 
-router.get("/class/:classId/:sectionId/:date", authMiddleware, attendanceControllers.getAttendanceByClass); 
+router.post("/class", requireModulePermission("sis", "create"), attendanceControllers.markClassAttendance); 
+router.get("/class/:classId/:sectionId/:date", attendanceControllers.getAttendanceByClass); 
 // By Student
-router.get("/date/:date", authMiddleware, attendanceControllers.getAttendanceByDate);
-router.put("/student/:studentId", authMiddleware, attendanceControllers.updateAttendanceByStudent); 
-router.get("/student/:studentId", authMiddleware, attendanceControllers.getAttendanceByStudent); 
+router.get("/date/:date", attendanceControllers.getAttendanceByDate);
+router.put("/student/:studentId", requireModulePermission("sis", "edit"), attendanceControllers.updateAttendanceByStudent); 
+router.get("/student/:studentId", attendanceControllers.getAttendanceByStudent); 
 
 module.exports = router;

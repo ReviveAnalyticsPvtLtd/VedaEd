@@ -21,6 +21,12 @@ const ProtectedRoute = ({ allowedRoles }) => {
   if (!token || (isTokenExpired(token) && !refreshToken)) {
     if (token) {
       clearAuthStorage();
+      try {
+        localStorage.removeItem("schoolEntitlements");
+        window.dispatchEvent(new Event("auth-session-updated"));
+      } catch (_) {
+        // Ignore storage/event errors.
+      }
       setAuthFlashMessage("Your session has expired. Please log in again.");
     }
     return <Navigate to="/" replace />;

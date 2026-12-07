@@ -3,11 +3,17 @@ const PlatformAdmin = require("../../models/PlatformAdmin");
 const User = require("../../models/User");
 const Role = require("../../models/Role");
 const {
+  normalizeEmail,
+  emailCaseInsensitiveRegex,
+  findExistingUserForEmail,
+} = require("../../utils/emailUtils");
+const {
   INVITE_EXPIRY_HOURS,
   issueAndSendInvite,
   findAdminByInviteToken,
   isInviteTokenValid,
 } = require("./inviteHelpers");
+const { permissionRowsEqual } = require("../../utils/permissionRows");
 
 const PERMISSION_MODULES = [
   "Students",
@@ -268,8 +274,12 @@ exports.createAdmin = async (req, res) => {
 
   try {
     const payload = req.body;
+    const normalizedEmail = normalizeEmail(payload.email);
+    if (!normalizedEmail) {
+      return res.status(400).json({ success: false, message: "Valid email is required" });
+    }
     const existing = await PlatformAdmin.findOne({
-      email: payload.email?.toLowerCase(),
+      email: emailCaseInsensitiveRegex(normalizedEmail),
       isDraft: false,
     });
     if (existing && !payload.isDraft) {
@@ -323,14 +333,14 @@ exports.createAdmin = async (req, res) => {
         return res.status(500).json({ success: false, message: "Admin role not configured" });
       }
 
-      const existingUser = await User.findOne({ email: payload.email.toLowerCase() });
+      const existingUser = await findExistingUserForEmail(User, normalizedEmail);
       if (existingUser) {
-        return res.status(400).json({ success: false, message: "User with this email already exists" });
+        return res.status(409).json({ success: false, message: "User with this email already exists" });
       }
 
       const user = await User.create({
         name: payload.fullName,
-        email: payload.email.toLowerCase(),
+        email: normalizedEmail,
         password,
         roleId: adminRole._id,
         schoolId: creatorSchoolId,
@@ -345,7 +355,7 @@ exports.createAdmin = async (req, res) => {
     const admin = await PlatformAdmin.create({
       userId: createdUserId,
       fullName: payload.fullName,
-      email: payload.email.toLowerCase(),
+      email: normalizedEmail,
       phone: payload.phone,
       employeeId,
       department: payload.department,
@@ -411,25 +421,33 @@ exports.updateAdmin = async (req, res) => {
 
     const payload = req.body;
     const permissions = payload.permissions || admin.permissions;
+    const permissionsChanged =
+      Array.isArray(payload.permissions) &&
+      !permissionRowsEqual(admin.permissions, payload.permissions);
     const conflicts = validatePermissions(payload.adminType || admin.adminType, permissions);
     if (conflicts.length && payload.strictValidate) {
       return res.status(400).json({ success: false, message: conflicts[0], conflicts });
     }
 
-    if (payload.email && payload.email.toLowerCase() !== admin.email) {
+    const normalizedEmail = payload.email !== undefined ? normalizeEmail(payload.email) : undefined;
+    if (normalizedEmail && normalizedEmail !== normalizeEmail(admin.email)) {
       const dup = await PlatformAdmin.findOne({
-        email: payload.email.toLowerCase(),
+        email: emailCaseInsensitiveRegex(normalizedEmail),
         _id: { $ne: admin._id },
         isDraft: false,
       });
       if (dup) {
-        return res.status(400).json({ success: false, message: "Email already in use" });
+        return res.status(409).json({ success: false, message: "Email already in use" });
+      }
+      const userDup = await findExistingUserForEmail(User, normalizedEmail, admin.userId);
+      if (userDup) {
+        return res.status(409).json({ success: false, message: "Email is already registered to another user account" });
       }
     }
 
     Object.assign(admin, {
       fullName: payload.fullName ?? admin.fullName,
-      email: payload.email?.toLowerCase() ?? admin.email,
+      email: normalizedEmail ?? admin.email,
       phone: payload.phone ?? admin.phone,
       employeeId: payload.employeeId ?? admin.employeeId,
       department: payload.department ?? admin.department,
@@ -442,6 +460,11 @@ exports.updateAdmin = async (req, res) => {
       isDraft: payload.isDraft ?? admin.isDraft,
       inviteStatus: admin.inviteStatus,
     });
+
+    if (permissionsChanged) {
+      admin.permissionsVersion = Number(admin.permissionsVersion || 0) + 1;
+      admin.permissionsUpdatedAt = new Date();
+    }
 
     if (payload.sendInvite && !admin.isDraft && admin.inviteStatus !== "accepted") {
       await issueAndSendInvite(admin, req);
@@ -512,17 +535,24 @@ exports.validateAccess = async (req, res) => {
 
     const checks = [];
 
-    const dup = await PlatformAdmin.findOne({
-      email: email?.toLowerCase(),
-      isDraft: false,
-    });
+    const normalizedEmail = normalizeEmail(email);
+    const dup = normalizedEmail
+      ? await PlatformAdmin.findOne({
+          email: emailCaseInsensitiveRegex(normalizedEmail),
+          isDraft: false,
+        })
+      : null;
+    const existingUser = normalizedEmail
+      ? await findExistingUserForEmail(User, normalizedEmail)
+      : null;
+    const hasEmailConflict = !!(dup || existingUser);
     checks.push({
       id: "email",
       title: "Email not duplicate",
-      passed: !dup,
-      description: dup
-        ? "An admin with this email already exists."
-        : "No existing admin found for this email.",
+      passed: !hasEmailConflict,
+      description: hasEmailConflict
+        ? "An account with this email already exists."
+        : "No existing account found for this email.",
     });
 
     checks.push({
@@ -686,13 +716,14 @@ exports.acceptInvite = async (req, res) => {
     }
 
     if (!user) {
-      const existingUser = await User.findOne({ email: admin.email });
+      const normalizedAdminEmail = normalizeEmail(admin.email);
+      const existingUser = await findExistingUserForEmail(User, normalizedAdminEmail);
       if (existingUser) {
-        return res.status(400).json({ success: false, message: "An account with this email already exists" });
+        return res.status(409).json({ success: false, message: "An account with this email already exists" });
       }
       user = await User.create({
         name: admin.fullName,
-        email: admin.email,
+        email: normalizedAdminEmail,
         password,
         roleId: adminRole._id,
         schoolId: admin.schoolId || undefined,

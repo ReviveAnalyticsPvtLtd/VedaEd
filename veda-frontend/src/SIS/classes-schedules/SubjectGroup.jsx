@@ -5,6 +5,7 @@ import { useNavigate,Link } from "react-router-dom";
 import axios from "axios";
 import config from "../../config";
 import Pagination from "../../components/common/Pagination";
+import { useAccess } from "../../access/useAccess";
 
 const SubjectGroup = () => {
   const [groups, setGroups] = useState([]);
@@ -22,6 +23,10 @@ const SubjectGroup = () => {
   const groupsPerPage = 10;
 
   const navigate = useNavigate();
+  const { can } = useAccess();
+  const canCreateSis = can("create", "sis");
+  const canEditSis = can("edit", "sis");
+  const canDeleteSis = can("delete", "sis");
 
 
   useEffect(() => {
@@ -189,6 +194,7 @@ const SubjectGroup = () => {
   return (
     <div className="p-0 m-0 min-h-screen">
       {/* Form Section */}
+      {(editId ? canEditSis : canCreateSis) && (
       <div className="bg-white p-3 rounded-lg shadow-sm border mb-4">
         <h2 className="text-lg font-semibold mb-4">
           {editId ? "Edit Subject Group" : "Add Subject Group"}
@@ -271,6 +277,7 @@ const SubjectGroup = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* List Section */}
       <div className="bg-white p-3 rounded-lg shadow-sm border">
@@ -324,20 +331,24 @@ const SubjectGroup = () => {
                     </td>
 
                     <td className="p-2 border text-center">
-                      <button
-                        onClick={() => handleEdit(g)}
-                        className="text-blue-600 hover:text-blue-800 mx-1"
-                        title="Edit"
-                      >
-                        <FiEdit />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(g._id)}
-                        className="text-red-600 hover:text-red-800 mx-1"
-                        title="Delete"
-                      >
-                        <FiTrash2 />
-                      </button>
+                      {canEditSis && (
+                        <button
+                          onClick={() => handleEdit(g)}
+                          className="text-blue-600 hover:text-blue-800 mx-1"
+                          title="Edit"
+                        >
+                          <FiEdit />
+                        </button>
+                      )}
+                      {canDeleteSis && (
+                        <button
+                          onClick={() => handleDelete(g._id)}
+                          className="text-red-600 hover:text-red-800 mx-1"
+                          title="Delete"
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

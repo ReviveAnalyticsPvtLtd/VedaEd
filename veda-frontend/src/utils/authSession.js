@@ -1,5 +1,5 @@
 import config from "../config";
-import { clearAuthStorage, getAuthRole, getAuthToken } from "./authStorage";
+import { clearAuthStorage, getAuthRole, getAuthToken, setAuthSession } from "./authStorage";
 
 export {
   getAuthToken,
@@ -9,8 +9,35 @@ export {
   getStoredUser,
   getAuthSessionId,
   getAuthUserId,
-  setAuthSession as saveAuthSession,
 } from "./authStorage";
+
+/**
+ * Persists per-tab auth session and syncs school entitlements.
+ */
+export function saveAuthSession(authData = {}) {
+  const snapshot = setAuthSession(authData);
+  const { schoolEntitlements } = authData || {};
+
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      if (schoolEntitlements && typeof schoolEntitlements === "object") {
+        window.localStorage.setItem(
+          "schoolEntitlements",
+          JSON.stringify(schoolEntitlements)
+        );
+      } else {
+        window.localStorage.removeItem("schoolEntitlements");
+      }
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event("auth-session-updated"));
+    }
+  } catch (_) {
+    // Ignore storage/event errors.
+  }
+
+  return snapshot;
+}
 
 export async function clearAuthSession() {
   const token = getAuthToken();
@@ -28,6 +55,16 @@ export async function clearAuthSession() {
     }
   }
   clearAuthStorage();
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.removeItem("schoolEntitlements");
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event("auth-session-updated"));
+    }
+  } catch (_) {
+    // Ignore storage/event errors.
+  }
 }
 
 export function navigateAfterRoleLogin(role, navigate) {
