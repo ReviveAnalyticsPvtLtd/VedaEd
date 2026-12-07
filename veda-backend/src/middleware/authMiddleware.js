@@ -41,7 +41,8 @@ const authMiddleware = async (req, res, next) => {
     req.schoolId = undefined;
 
     const user = await User.findById(req.user.userId)
-      .select("status email activeSession schoolId")
+      .select("status email activeSession schoolId roleId")
+      .populate("roleId", "name")
       .lean();
     if (!user) {
       return res.status(401).json({ message: "User not found" });
@@ -52,8 +53,12 @@ const authMiddleware = async (req, res, next) => {
       });
     }
 
-    // Authoritative tenant context. Read from the user document rather than the
-    // token so a stale or tampered token can never carry a foreign schoolId.
+    // Authoritative identity & tenant context read from the database user
+    // document so a stale or tampered token can never spoof role or schoolId.
+    if (user.roleId?.name) {
+      req.user.role = String(user.roleId.name).toLowerCase();
+    }
+    req.user.email = user.email || null;
     req.user.schoolId = user.schoolId && mongoose.isValidObjectId(String(user.schoolId))
       ? String(user.schoolId)
       : null;

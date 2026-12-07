@@ -2,6 +2,9 @@ const mongoose = require("mongoose");
 const PlatformAdmin = require("../../models/PlatformAdmin");
 const User = require("../../models/User");
 const Role = require("../../models/Role");
+const RefreshToken = require("../../models/RefreshToken");
+const { AdminAuditLog, recordAdminAuditLog } = require("./adminAuditLogModel");
+const { recoverSuperAdminAccount } = require("./superadminRecoveryService");
 const {
   normalizeEmail,
   emailCaseInsensitiveRegex,
@@ -14,6 +17,11 @@ const {
   isInviteTokenValid,
 } = require("./inviteHelpers");
 const { permissionRowsEqual } = require("../../utils/permissionRows");
+
+const SELF_PROTECTION_MESSAGE =
+  "You cannot delete or deactivate your own Super Admin account.";
+const LAST_SUPERADMIN_MESSAGE =
+  "Cannot delete or deactivate the last active Super Admin account.";
 
 const PERMISSION_MODULES = [
   "Students",
@@ -156,7 +164,21 @@ exports.listAdmins = async (req, res) => {
     }
 
     const admins = await PlatformAdmin.find(scoped.filter).sort({ createdAt: -1 }).lean();
-    res.json({ success: true, data: admins });
+    const userIds = admins.map((a) => a.userId).filter(Boolean);
+    const linkedUsers = userIds.length
+      ? await User.find({ _id: { $in: userIds } })
+          .select("_id roleId email status")
+          .populate("roleId", "name")
+          .lean()
+      : [];
+    const userById = new Map(linkedUsers.map((u) => [String(u._id), u]));
+
+    const enriched = admins.map((admin) => {
+      const targetUser = admin.userId ? userById.get(String(admin.userId)) : null;
+      return attachAccountFlags(req, admin, targetUser);
+    });
+
+    res.json({ success: true, data: enriched });
   } catch (error) {
     console.error("listAdmins error:", error);
     res.status(500).json({ success: false, message: "Failed to fetch admins" });
@@ -165,6 +187,10 @@ exports.listAdmins = async (req, res) => {
 
 exports.getAdmin = async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(String(req.params.id || ""))) {
+      return res.status(400).json({ success: false, message: "Invalid admin ID" });
+    }
+
     const scoped = await scopeToRequesterSchool(req, { _id: req.params.id });
     if (scoped.refused) {
       return res.status(403).json(NO_SCHOOL_CONTEXT);
@@ -179,11 +205,13 @@ exports.getAdmin = async (req, res) => {
     if (!admin) {
       return res.status(404).json({ success: false, message: "Admin not found" });
     }
+
+    const targetUser = await loadLinkedUser(admin);
     const { initialPassword, ...adminData } = admin;
     res.json({
       success: true,
       data: {
-        ...adminData,
+        ...attachAccountFlags(req, adminData, targetUser),
         ...(initialPassword ? { password: initialPassword } : {}),
       },
     });
@@ -266,6 +294,115 @@ const rollbackCreatedAdmin = async (adminId, userId) => {
     await User.findByIdAndDelete(userId).catch(() => {});
   }
 };
+
+const loadLinkedUser = async (admin) => {
+  if (!admin) return null;
+  if (admin.userId) {
+    return User.findById(admin.userId)
+      .select("_id email status schoolId roleId")
+      .populate("roleId", "name")
+      .lean();
+  }
+  const normalized = normalizeEmail(admin.email);
+  if (!normalized) return null;
+  return User.findOne({ email: emailCaseInsensitiveRegex(normalized) })
+    .select("_id email status schoolId roleId")
+    .populate("roleId", "name")
+    .lean();
+};
+
+const isSelfTarget = (req, admin, targetUser) => {
+  const actorUserId = req.user?.userId ? String(req.user.userId) : null;
+  const actorEmail = normalizeEmail(req.user?.email);
+  const targetUserId = targetUser?._id
+    ? String(targetUser._id)
+    : admin?.userId
+      ? String(admin.userId)
+      : null;
+
+  if (actorUserId && targetUserId && actorUserId === targetUserId) {
+    return true;
+  }
+  if (actorEmail && admin?.email && normalizeEmail(admin.email) === actorEmail) {
+    return true;
+  }
+  return false;
+};
+
+const attachAccountFlags = (req, admin, targetUser) => {
+  const accountRole = targetUser?.roleId?.name
+    ? String(targetUser.roleId.name).toLowerCase()
+    : null;
+  return {
+    ...admin,
+    isSelf: isSelfTarget(req, admin, targetUser),
+    isSuperAdmin: accountRole === "superadmin",
+    accountRole,
+  };
+};
+
+const isLastActiveSuperAdmin = async (targetUser) => {
+  if (!targetUser) return false;
+  const superAdminRole = await Role.findOne({ name: "superadmin" })
+    .select("_id")
+    .lean();
+  if (!superAdminRole) return true;
+
+  const schoolScope = targetUser.schoolId
+    ? { schoolId: targetUser.schoolId }
+    : { $or: [{ schoolId: null }, { schoolId: { $exists: false } }] };
+
+  const activeCount = await User.countDocuments({
+    roleId: superAdminRole._id,
+    status: "active",
+    ...schoolScope,
+  });
+
+  return activeCount <= 1;
+};
+
+const checkDestructiveActionGuard = async (req, admin, targetUser) => {
+  if (isSelfTarget(req, admin, targetUser)) {
+    return { allowed: false, status: 403, message: SELF_PROTECTION_MESSAGE };
+  }
+
+  const targetRole = String(targetUser?.roleId?.name || "").toLowerCase();
+  if (targetRole === "superadmin" && targetUser?.status === "active") {
+    const lastActive = await isLastActiveSuperAdmin(targetUser);
+    if (lastActive) {
+      return { allowed: false, status: 403, message: LAST_SUPERADMIN_MESSAGE };
+    }
+  }
+
+  return { allowed: true };
+};
+
+const syncUserActivationStatus = async (userId, status) => {
+  if (!userId) return;
+  const update =
+    status === "inactive"
+      ? { $set: { status: "inactive", activeSession: null } }
+      : { $set: { status: "active" } };
+  await User.findByIdAndUpdate(userId, update);
+  if (status === "inactive") {
+    await RefreshToken.updateMany(
+      { userId, revokedAt: null },
+      { $set: { revokedAt: new Date() } }
+    );
+  }
+};
+
+const buildActorAuditFields = (req, targetAdmin, targetUser) => ({
+  actorId: req.user?.userId || null,
+  actorEmail: req.user?.email || "",
+  actorRole: req.user?.role || "superadmin",
+  targetId: targetAdmin._id,
+  targetUserId: targetUser?._id || targetAdmin.userId || null,
+  targetEmail: targetAdmin.email || targetUser?.email || "",
+  targetRole: String(targetUser?.roleId?.name || "admin").toLowerCase(),
+  schoolId: req.user?.schoolId || targetUser?.schoolId || targetAdmin.schoolId || null,
+  ipAddress: req.ip || req.connection?.remoteAddress || null,
+});
 
 exports.createAdmin = async (req, res) => {
   let createdAdminId = null;
@@ -409,6 +546,16 @@ exports.createAdmin = async (req, res) => {
 
 exports.updateAdmin = async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(String(req.params.id || ""))) {
+      return res.status(400).json({ success: false, message: "Invalid admin ID" });
+    }
+
+    if (req.user?.userId && String(req.params.id) === String(req.user.userId)) {
+      if (req.body?.status === "inactive" || req.body?.isDraft === true) {
+        return res.status(403).json({ success: false, message: SELF_PROTECTION_MESSAGE });
+      }
+    }
+
     const scoped = await scopeToRequesterSchool(req, { _id: req.params.id });
     if (scoped.refused) {
       return res.status(403).json(NO_SCHOOL_CONTEXT);
@@ -419,7 +566,25 @@ exports.updateAdmin = async (req, res) => {
       return res.status(404).json({ success: false, message: "Admin not found" });
     }
 
-    const payload = req.body;
+    const targetUser = await loadLinkedUser(admin);
+    const payload = req.body || {};
+
+    if (payload.status !== undefined) {
+      if (!["active", "inactive"].includes(payload.status)) {
+        return res.status(400).json({ success: false, message: "Invalid status" });
+      }
+      if (payload.status === "inactive") {
+        const guard = await checkDestructiveActionGuard(req, admin, targetUser);
+        if (!guard.allowed) {
+          return res.status(guard.status).json({ success: false, message: guard.message });
+        }
+      }
+    }
+
+    if (payload.isDraft === true && isSelfTarget(req, admin, targetUser)) {
+      return res.status(403).json({ success: false, message: SELF_PROTECTION_MESSAGE });
+    }
+
     const permissions = payload.permissions || admin.permissions;
     const permissionsChanged =
       Array.isArray(payload.permissions) &&
@@ -445,6 +610,7 @@ exports.updateAdmin = async (req, res) => {
       }
     }
 
+    const previousStatus = admin.status;
     Object.assign(admin, {
       fullName: payload.fullName ?? admin.fullName,
       email: normalizedEmail ?? admin.email,
@@ -459,6 +625,7 @@ exports.updateAdmin = async (req, res) => {
       permissions,
       isDraft: payload.isDraft ?? admin.isDraft,
       inviteStatus: admin.inviteStatus,
+      ...(payload.status ? { status: payload.status } : {}),
     });
 
     if (permissionsChanged) {
@@ -474,12 +641,23 @@ exports.updateAdmin = async (req, res) => {
       await User.findByIdAndUpdate(admin.userId, {
         name: admin.fullName,
         email: admin.email,
-        ...(payload.status ? { status: payload.status } : {}),
       });
+      if (payload.status) {
+        await syncUserActivationStatus(admin.userId, payload.status);
+      }
     }
 
     await admin.save();
-    res.json({ success: true, data: admin });
+
+    if (payload.status && payload.status !== previousStatus) {
+      await recordAdminAuditLog({
+        action: payload.status === "inactive" ? "DEACTIVATE_ADMIN" : "REACTIVATE_ADMIN",
+        ...buildActorAuditFields(req, admin, targetUser),
+        metadata: { via: "updateAdmin", previousStatus, nextStatus: payload.status },
+      });
+    }
+
+    res.json({ success: true, data: attachAccountFlags(req, admin.toObject(), targetUser) });
   } catch (error) {
     console.error("updateAdmin error:", error);
     res.status(500).json({ success: false, message: "Failed to update admin" });
@@ -488,9 +666,17 @@ exports.updateAdmin = async (req, res) => {
 
 exports.updateStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status } = req.body || {};
     if (!["active", "inactive"].includes(status)) {
       return res.status(400).json({ success: false, message: "Invalid status" });
+    }
+
+    if (req.user?.userId && String(req.params.id) === String(req.user.userId) && status === "inactive") {
+      return res.status(403).json({ success: false, message: SELF_PROTECTION_MESSAGE });
+    }
+
+    if (!mongoose.isValidObjectId(String(req.params.id || ""))) {
+      return res.status(400).json({ success: false, message: "Invalid admin ID" });
     }
 
     const scoped = await scopeToRequesterSchool(req, { _id: req.params.id });
@@ -509,8 +695,18 @@ exports.updateStatus = async (req, res) => {
       });
     }
 
+    const targetUser = await loadLinkedUser(existing);
+
+    if (status === "inactive") {
+      const guard = await checkDestructiveActionGuard(req, existing, targetUser);
+      if (!guard.allowed) {
+        return res.status(guard.status).json({ success: false, message: guard.message });
+      }
+    }
+
+    const previousStatus = existing.status;
     const admin = await PlatformAdmin.findByIdAndUpdate(
-      req.params.id,
+      existing._id,
       { status },
       { new: true }
     );
@@ -518,14 +714,136 @@ exports.updateStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: "Admin not found" });
     }
 
-    if (admin.userId) {
-      await User.findByIdAndUpdate(admin.userId, { status });
+    const linkedUserId = admin.userId || targetUser?._id;
+    if (linkedUserId) {
+      await syncUserActivationStatus(linkedUserId, status);
     }
 
-    res.json({ success: true, data: admin });
+    await recordAdminAuditLog({
+      action: status === "inactive" ? "DEACTIVATE_ADMIN" : "REACTIVATE_ADMIN",
+      ...buildActorAuditFields(req, admin, targetUser),
+      metadata: { previousStatus, nextStatus: status },
+    });
+
+    res.json({
+      success: true,
+      data: attachAccountFlags(req, admin.toObject(), targetUser),
+    });
   } catch (error) {
     console.error("updateStatus error:", error);
     res.status(500).json({ success: false, message: "Failed to update status" });
+  }
+};
+
+exports.deleteAdmin = async (req, res) => {
+  try {
+    if (req.user?.userId && String(req.params.id) === String(req.user.userId)) {
+      return res.status(403).json({ success: false, message: SELF_PROTECTION_MESSAGE });
+    }
+
+    if (!mongoose.isValidObjectId(String(req.params.id || ""))) {
+      return res.status(400).json({ success: false, message: "Invalid admin ID" });
+    }
+
+    const scoped = await scopeToRequesterSchool(req, { _id: req.params.id });
+    if (scoped.refused) {
+      return res.status(403).json(NO_SCHOOL_CONTEXT);
+    }
+
+    const existing = await PlatformAdmin.findOne(scoped.filter);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: "Admin not found" });
+    }
+
+    const targetUser = await loadLinkedUser(existing);
+    const guard = await checkDestructiveActionGuard(req, existing, targetUser);
+    if (!guard.allowed) {
+      return res.status(guard.status).json({ success: false, message: guard.message });
+    }
+
+    await PlatformAdmin.deleteOne({ _id: existing._id });
+
+    if (targetUser?._id) {
+      await RefreshToken.deleteMany({ userId: targetUser._id });
+      await User.deleteOne({ _id: targetUser._id });
+    }
+
+    await recordAdminAuditLog({
+      action: "DELETE_ADMIN",
+      ...buildActorAuditFields(req, existing, targetUser),
+      metadata: {
+        deletedEmail: existing.email,
+        deletedEmployeeId: existing.employeeId || null,
+        wasDraft: Boolean(existing.isDraft),
+      },
+    });
+
+    res.json({
+      success: true,
+      message: "Admin account deleted successfully",
+      data: { _id: existing._id },
+    });
+  } catch (error) {
+    console.error("deleteAdmin error:", error);
+    res.status(500).json({ success: false, message: "Failed to delete admin" });
+  }
+};
+
+exports.recoverAdmin = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(String(req.params.id || ""))) {
+      return res.status(400).json({ success: false, message: "Invalid admin ID" });
+    }
+
+    const scoped = await scopeToRequesterSchool(req, { _id: req.params.id });
+    if (scoped.refused) {
+      return res.status(403).json(NO_SCHOOL_CONTEXT);
+    }
+
+    const existing = await PlatformAdmin.findOne(scoped.filter).lean();
+    if (!existing) {
+      return res.status(404).json({ success: false, message: "Admin not found" });
+    }
+
+    const result = await recoverSuperAdminAccount({
+      targetAdminId: existing._id,
+      actorUserId: req.user.userId,
+      reason: req.body?.reason || "Authorized Super Admin recovery",
+      ipAddress: req.ip || req.connection?.remoteAddress || null,
+      source: "api",
+    });
+
+    res.json({
+      success: true,
+      message: "Super Admin account recovered successfully",
+      data: result.platformAdmin,
+      auditLog: result.auditLog,
+    });
+  } catch (error) {
+    const status = error.statusCode || 500;
+    res.status(status).json({
+      success: false,
+      code: error.code,
+      message: error.message || "Failed to recover Super Admin account",
+    });
+  }
+};
+
+exports.listAuditLogs = async (req, res) => {
+  try {
+    const schoolId = requesterSchoolId(req);
+    if (!schoolId) {
+      return res.status(403).json(NO_SCHOOL_CONTEXT);
+    }
+    const limit = Math.min(Math.max(parseInt(req.query.limit || "50", 10) || 50, 1), 200);
+    const logs = await AdminAuditLog.find({ schoolId })
+      .sort({ timestamp: -1 })
+      .limit(limit)
+      .lean();
+    res.json({ success: true, data: logs });
+  } catch (error) {
+    console.error("listAuditLogs error:", error);
+    res.status(500).json({ success: false, message: "Failed to fetch audit logs" });
   }
 };
 

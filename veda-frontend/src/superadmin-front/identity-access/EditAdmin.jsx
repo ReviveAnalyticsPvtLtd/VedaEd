@@ -62,7 +62,7 @@ export default function EditAdmin() {
     setError("");
     setToast("");
     try {
-      const { confirmPassword, ...rest } = form;
+      const { confirmPassword, isSelf, isSuperAdmin, accountRole, ...rest } = form;
       await superadminIdentityAPI.updateAdmin(id, {
         ...rest,
         isDraft: false,
@@ -86,7 +86,7 @@ export default function EditAdmin() {
     setError("");
     setToast("");
     try {
-      const { confirmPassword, ...rest } = form;
+      const { confirmPassword, isSelf, isSuperAdmin, accountRole, ...rest } = form;
       await superadminIdentityAPI.updateAdmin(id, {
         ...rest,
         isDraft: true,

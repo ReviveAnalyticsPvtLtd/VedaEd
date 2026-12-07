@@ -77,6 +77,14 @@ export const superadminIdentityAPI = {
     return parseResponse(response, "Failed to update status");
   },
 
+  deleteAdmin: async (id) => {
+    const response = await authFetch(`${base}/admins/${id}`, {
+      method: "DELETE",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+    });
+    return parseResponse(response, "Failed to delete admin");
+  },
+
   validateAccess: async (data) => {
     const response = await authFetch(`${base}/validate`, {
       method: "POST",
