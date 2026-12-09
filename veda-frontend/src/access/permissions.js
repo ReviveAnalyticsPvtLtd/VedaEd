@@ -36,7 +36,7 @@ export const MODULE_KEY_MAP = {
   "gradebook": "gradebook",
   "hr module": "hr",
   "hr": "hr",
-  "receptionist": "admission",
+  "receptionist": "receptionist",
   "admission": "admission",
   "transport module": "transport",
   "transport": "transport",

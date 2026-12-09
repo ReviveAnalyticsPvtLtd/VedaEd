@@ -17,6 +17,7 @@ const CANONICAL_MODULES = [
   "hr",
   "transport",
   "admission",
+  "receptionist",
 ];
 
 // Modules configurable during onboarding Step 5 (enabledModules)
@@ -69,7 +70,7 @@ const MODULE_ALIASES = {
   "fleet manager": "transport",
   fleet: "transport",
   admission: "admission",
-  receptionist: "admission",
+  receptionist: "receptionist",
 };
 
 // Role-level baseline module visibility (effective access requires BOTH school entitlement AND role permission).
@@ -80,7 +81,7 @@ const ROLE_MODULE_ACCESS = {
   parent: new Set(["sis", "communication", "calendar", "fees", "transport", "exams"]),
   staff: new Set(["sis", "fees", "communication", "calendar", "transport"]),
   hr: new Set(["hr"]),
-  receptionist: new Set(["admission"]),
+  receptionist: new Set(["receptionist", "admission"]),
   admission: new Set(["admission"]),
   transport: new Set(["transport"]),
   fleet: new Set(["transport"]),
@@ -138,6 +139,26 @@ const checkPlatformAdminCrud = (platformPermissions, moduleKey, action = "view")
   }
 
   return false;
+};
+
+const applyAdminEntitlements = (entitlements, admins) => {
+  const activeAdmins = admins.filter((a) => a.status === "active");
+  const adminsToEvaluate = activeAdmins.length > 0 ? activeAdmins : admins;
+
+  for (const key of CANONICAL_MODULES) {
+    if (
+      key === "receptionist" &&
+      !adminsToEvaluate.some((adm) => findPermissionRow(adm.permissions, "receptionist"))
+    ) {
+      // Legacy admins created before Receptionist was a separate permission fall back to Admission entitlement.
+      entitlements[key] = entitlements[key] && Boolean(entitlements.admission);
+      continue;
+    }
+    const grantedToSchool = adminsToEvaluate.some((adm) =>
+      checkPlatformAdminCrud(adm.permissions, key, "view")
+    );
+    entitlements[key] = entitlements[key] && grantedToSchool;
+  }
 };
 
 /**
@@ -227,15 +248,7 @@ async function getSchoolModuleEntitlements(schoolId) {
   });
 
   if (delegatedSchoolAdmins.length > 0) {
-    const activeAdmins = delegatedSchoolAdmins.filter((a) => a.status === "active");
-    const adminsToEvaluate = activeAdmins.length > 0 ? activeAdmins : delegatedSchoolAdmins;
-
-    for (const key of CANONICAL_MODULES) {
-      const grantedToSchool = adminsToEvaluate.some((adm) =>
-        checkPlatformAdminCrud(adm.permissions, key, "view")
-      );
-      entitlements[key] = entitlements[key] && grantedToSchool;
-    }
+    applyAdminEntitlements(entitlements, delegatedSchoolAdmins);
   } else if (adminRole) {
     // Fallback check if admin Users exist without matching schoolId on PlatformAdmin yet
     const adminUsers = await User.find({ schoolId, roleId: adminRole._id })
@@ -252,14 +265,7 @@ async function getSchoolModuleEntitlements(schoolId) {
         .select("status permissions")
         .lean();
       if (matchedAdmins.length > 0) {
-        const activeAdmins = matchedAdmins.filter((a) => a.status === "active");
-        const adminsToEvaluate = activeAdmins.length > 0 ? activeAdmins : matchedAdmins;
-        for (const key of CANONICAL_MODULES) {
-          const grantedToSchool = adminsToEvaluate.some((adm) =>
-            checkPlatformAdminCrud(adm.permissions, key, "view")
-          );
-          entitlements[key] = entitlements[key] && grantedToSchool;
-        }
+        applyAdminEntitlements(entitlements, matchedAdmins);
       }
     }
   }

@@ -53,6 +53,7 @@ export const PERMISSION_MODULES = [
   "Transport",
   "Communication",
   "Admission",
+  "Receptionist",
   "Calendar",
   "SIS",
 ];
@@ -73,3 +74,33 @@ export const buildEmptyPermissions = () =>
     edit: false,
     delete: false,
   }));
+
+export const mergePermissionModules = (permissions = []) => {
+  const existingMap = new Map();
+  for (const row of Array.isArray(permissions) ? permissions : []) {
+    const key = String(row?.module || "").trim().toLowerCase();
+    if (!key) continue;
+    existingMap.set(key, {
+      module: row.module,
+      view: row.view === true,
+      create: row.create === true,
+      edit: row.edit === true,
+      delete: row.delete === true,
+    });
+  }
+
+  const merged = PERMISSION_MODULES.map((module) => {
+    const existing = existingMap.get(module.toLowerCase());
+    return existing
+      ? { ...existing, module }
+      : { module, view: false, create: false, edit: false, delete: false };
+  });
+
+  for (const [key, row] of existingMap.entries()) {
+    if (!PERMISSION_MODULES.some((m) => m.toLowerCase() === key)) {
+      merged.push(row);
+    }
+  }
+
+  return merged;
+};
