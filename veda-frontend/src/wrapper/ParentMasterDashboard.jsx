@@ -229,7 +229,7 @@ export default function ParentMasterDashboard() {
 
 const Stat = ({ title, value, icon }) => (
   <div className="bg-white rounded-xl shadow p-4 flex gap-4 items-center">
-    <div className="text-indigo-600 text-xl">{icon}</div>
+   
     <div>
       <div className="font-bold">{value}</div>
       <div className="text-sm text-gray-500">{title}</div>

@@ -115,7 +115,7 @@ export default function StudentDashboard() {
           <p className="text-sm text-gray-500">My Attendance</p>
           <div className="flex items-end justify-between mt-2">
             <h3 className="text-2xl font-bold">{loading ? "..." : `${stats.attendance || 0}%`}</h3>
-            <span className="text-green-500 text-xs font-medium">Overall</span>
+            
           </div>
         </div>
 
@@ -123,7 +123,7 @@ export default function StudentDashboard() {
           <p className="text-sm text-gray-500">Assignments</p>
           <div className="flex items-end justify-between mt-2">
             <h3 className="text-2xl font-bold">{loading ? "..." : totalAssignments}</h3>
-            <span className="text-orange-500 text-xs font-medium">{pendingCount} Pending</span>
+         
           </div>
         </div>
 
@@ -131,9 +131,7 @@ export default function StudentDashboard() {
           <p className="text-sm text-gray-500">Upcoming Exams</p>
           <div className="flex items-end justify-between mt-2">
             <h3 className="text-2xl font-bold">{loading ? "..." : (stats.exams || 0)}</h3>
-            <span className="text-blue-500 text-xs font-medium">
-              {stats.nextExam ? `Next: ${formatDate(stats.nextExam)}` : "No exam scheduled"}
-            </span>
+           
           </div>
         </div>
 
@@ -141,7 +139,7 @@ export default function StudentDashboard() {
           <p className="text-sm text-gray-500">Activities</p>
           <div className="flex items-end justify-between mt-2">
             <h3 className="text-2xl font-bold">{loading ? "..." : (stats.activities || 0)}</h3>
-            <span className="text-purple-500 text-xs font-medium">Registered</span>
+           
           </div>
         </div>
       </div>

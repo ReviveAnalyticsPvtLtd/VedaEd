@@ -171,7 +171,7 @@ export default function CommunicationStudentDashboard() {
                     {loading ? "..." : item.value}
                   </h2>
                 </div>
-                <div className={`p-3 rounded-xl ${item.iconBg}`}>{item.icon}</div>
+               
               </div>
             </div>
           </Link>

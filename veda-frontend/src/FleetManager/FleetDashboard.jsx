@@ -110,11 +110,7 @@ export default function FleetDashboard() {
             key={index}
             className="bg-white rounded-xl border p-4 flex items-center gap-4"
           >
-            <div
-              className={`w-12 h-12 flex items-center justify-center rounded-lg ${item.color}`}
-            >
-              {item.icon}
-            </div>
+            
             <div>
               <div className="text-lg font-semibold text-gray-800">
                 {item.value}

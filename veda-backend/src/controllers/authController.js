@@ -222,7 +222,7 @@ exports.login = async (req, res) => {
           const studentRole = await Role.findOne({ name: 'student' });
           if (studentRole) {
             user = await User.findOne({ refId: student._id, roleId: studentRole._id }).populate("roleId");
-            
+
             if (!user) {
               // A login account with no school cannot reach any school data —
               // requireSchoolContext refuses every request for it. Refuse to

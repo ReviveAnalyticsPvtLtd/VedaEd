@@ -280,7 +280,7 @@ export default function TeacherCommunicationDashboard() {
                         {item.value}
                       </h2>
                     </div>
-                    <div className={`p-3 rounded-xl ${item.iconBg}`}>{item.icon}</div>
+                    <div className={`p-3 rounded-xl ${item.iconBg}`}>{}</div>
                   </div>
                 </div>
               </Link>

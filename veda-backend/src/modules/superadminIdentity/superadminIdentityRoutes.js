@@ -36,6 +36,8 @@ router.post("/validate", controller.validateAccess);
 
 router.get("/admins", controller.listAdmins);
 
+router.get("/audit-logs", controller.listAuditLogs);
+
 router.get("/admins/:id", controller.getAdmin);
 
 router.post("/admins", controller.createAdmin);
@@ -43,6 +45,10 @@ router.post("/admins", controller.createAdmin);
 router.put("/admins/:id", controller.updateAdmin);
 
 router.patch("/admins/:id/status", controller.updateStatus);
+
+router.delete("/admins/:id", controller.deleteAdmin);
+
+router.post("/admins/:id/recover", controller.recoverAdmin);
 
 router.post("/admins/:id/send-invite", controller.sendInvite);
 
