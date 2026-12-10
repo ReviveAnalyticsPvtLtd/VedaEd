@@ -6,7 +6,7 @@ const MODULE_PERMISSION_KEYS = {
   "Admin Calendar": ["calendar"],
   "Admin Fees": ["fees"],
   "HR Module": ["hr"],
-  Receptionist: ["admission"],
+  Receptionist: ["receptionist"],
   Admission: ["admission"],
   "Transport Module": ["transport"],
   Fees: ["fees"],

@@ -5,7 +5,7 @@ import AdminForm from "./components/AdminForm";
 import AccessSummary from "./components/AccessSummary";
 import SystemValidation from "./components/SystemValidation";
 import { superadminIdentityAPI } from "../../services/superadminIdentityAPI";
-import { isValidPhone } from "./constants";
+import { isValidPhone, mergePermissionModules } from "./constants";
 import { toastBannerClassName } from "../../utils/toastMessageStyle";
 import { getAdminStatusDisplay } from "./utils/adminStatusDisplay";
 import useIdentityMeta from "./hooks/useIdentityMeta";
@@ -34,7 +34,12 @@ export default function EditAdmin() {
   useEffect(() => {
     superadminIdentityAPI
       .getAdmin(id)
-      .then((res) => setForm(res.data))
+      .then((res) =>
+        setForm({
+          ...res.data,
+          permissions: mergePermissionModules(res.data?.permissions),
+        })
+      )
       .catch((err) => setError(err.message));
   }, [id]);
 

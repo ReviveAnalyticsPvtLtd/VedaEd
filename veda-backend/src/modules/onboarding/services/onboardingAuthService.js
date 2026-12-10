@@ -23,6 +23,7 @@ const PERMISSION_MODULES = [
   "Transport",
   "Communication",
   "Admission",
+  "Receptionist",
   "Calendar",
   "SIS",
 ];

@@ -1226,7 +1226,7 @@ function App() {
       </Route>
 
       <Route element={<ProtectedRoute allowedRoles={["receptionist", "admin"]} />}>
-        <Route element={<ModuleAccessGuard module="admission" />}>
+        <Route element={<ModuleAccessGuard module="receptionist" />}>
           <Route path="/receptionist" element={<ReceptionistDashboardLayout />}>
           <Route index element={<ReceptionDashboard />} />
           <Route path="admission-enquiry" element={<ReceptionistAdmissionEnquiry />} />

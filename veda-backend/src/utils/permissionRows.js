@@ -25,15 +25,16 @@ const toPermissionMap = (rows = []) => {
 const permissionRowsEqual = (a = [], b = []) => {
   const left = toPermissionMap(a);
   const right = toPermissionMap(b);
+  const moduleKeys = new Set([...left.keys(), ...right.keys()]);
 
-  if (left.size !== right.size) return false;
-
-  for (const [moduleKey, leftRow] of left) {
+  for (const moduleKey of moduleKeys) {
+    const leftRow = left.get(moduleKey);
     const rightRow = right.get(moduleKey);
-    if (!rightRow) return false;
 
     for (const action of PERMISSION_ACTIONS) {
-      if (leftRow[action] !== rightRow[action]) return false;
+      const leftVal = leftRow?.[action] === true;
+      const rightVal = rightRow?.[action] === true;
+      if (leftVal !== rightVal) return false;
     }
   }
 
