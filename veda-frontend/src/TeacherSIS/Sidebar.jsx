@@ -198,8 +198,8 @@ const [settingsOpen, setSettingsOpen] = useState(false);
                     }
                     ${
                       isActive
-                        ? "bg-blue-100 text-blue-700 font-medium"
-                        : "hover:bg-gray-100 text-gray-700"
+                        ? "bg-indigo-600 text-white font-bold"
+                        : "hover:bg-blue-50 hover:text-blue-700"
                     }
                   `}
                 >
@@ -241,8 +241,8 @@ const [settingsOpen, setSettingsOpen] = useState(false);
       ${isSidebarOpen ? "px-3 gap-3" : "px-0 justify-center"}
       ${
         location.pathname.startsWith("/teacher/settings")
-          ? "bg-blue-100 text-blue-700 font-medium"
-          : "hover:bg-gray-100 text-gray-700"
+          ? "bg-indigo-600 text-white font-bold"
+          : "hover:bg-blue-50 hover:text-blue-700"
       }
     `}
   >
@@ -274,8 +274,8 @@ const [settingsOpen, setSettingsOpen] = useState(false);
           px-2 py-2 text-sm transition
           ${
             location.pathname === "/teacher/settings/profile"
-              ? "bg-blue-50 text-blue-700 font-medium"
-              : "text-gray-600 hover:bg-gray-100"
+              ? "bg-indigo-600 text-white font-bold"
+              : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
           }
         `}
       >
@@ -292,8 +292,8 @@ const [settingsOpen, setSettingsOpen] = useState(false);
           px-2 py-2 text-sm transition
           ${
             location.pathname === "/teacher/settings/account"
-              ? "bg-blue-50 text-blue-700 font-medium"
-              : "text-gray-600 hover:bg-gray-100"
+              ? "bg-indigo-600 text-white font-bold"
+              : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
           }
         `}
       >

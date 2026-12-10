@@ -142,8 +142,8 @@ export default function AppSidebar({
             flex items-center gap-3 px-3 py-2 mt-2 rounded-lg font-medium cursor-pointer transition
             ${
               location.pathname === dashboardPath
-                ? "bg-indigo-50 text-indigo-600"
-                : "text-gray-800 hover:bg-gray-100"
+                ? "bg-indigo-600 text-white font-medium"
+                : "text-gray-800 hover:bg-indigo-50"
             }
           `}
         >
@@ -173,12 +173,16 @@ export default function AppSidebar({
                 <div
                   className={`
                     flex items-center justify-between px-3 py-3 rounded-lg cursor-pointer transition
-                    ${isOpen ? "bg-indigo-50/50 text-indigo-700" : "hover:bg-indigo-50 text-gray-800"}
+                    ${isOpen ? "bg-indigo-600 text-white" : "hover:bg-indigo-50 text-gray-800"}
                   `}
                   onClick={() => setOpenModule(isOpen ? null : mod.name)}
                 >
                   <div className="flex items-center gap-3">
-                    <span className="flex w-6 justify-center text-gray-600">
+                    <span
+                      className={`flex w-6 justify-center ${
+                        isOpen ? "text-white" : "text-gray-600"
+                      }`}
+                    >
                       {iconElement}
                     </span>
                     {isSidebarOpen && (
@@ -192,8 +196,8 @@ export default function AppSidebar({
                     <FiChevronDown
                       size={16}
                       className={`
-                        text-gray-400 transition-transform duration-200
-                        ${isOpen ? "rotate-180 text-indigo-600" : ""}
+                        transition-transform duration-200
+                        ${isOpen ? "rotate-180 text-white" : "text-gray-400"}
                       `}
                     />
                   )}
@@ -215,8 +219,8 @@ export default function AppSidebar({
                             py-1.5 px-2 rounded-md text-sm cursor-pointer transition
                             ${
                               isActive
-                                ? "bg-indigo-50 font-semibold text-indigo-600"
-                                : "text-gray-600 hover:bg-gray-100 hover:text-indigo-600"
+                                ? "bg-indigo-600 font-semibold text-white"
+                                : "text-gray-600 hover:bg-indigo-50 hover:text-indigo-600"
                             }
                           `}
                         >

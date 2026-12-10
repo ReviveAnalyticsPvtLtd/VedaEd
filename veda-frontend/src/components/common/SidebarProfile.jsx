@@ -20,7 +20,7 @@ export default function SidebarProfile({
   return (
     <div className={`mt-3 ${className}`}>
       {isSidebarOpen ? (
-        <div className="p-3 bg-gray-50 rounded-lg flex items-center gap-2">
+        <div className="p-3 bg-gray-50 rounded-lg flex items-center gap-2 text-[#1f2937]">
           <ProfileAvatar
             name={name}
             imageSrc={imageSrc}

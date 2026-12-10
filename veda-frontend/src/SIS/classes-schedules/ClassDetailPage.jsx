@@ -31,6 +31,33 @@ const ClassDetailPage = () => {
     }
   }, [classId, sectionId]);
 
+  // Show the actual class/section names in the breadcrumb instead of raw ids
+  useEffect(() => {
+    if (!classInfo) return;
+
+    const labels = [
+      [classId, classInfo.classname?.name],
+      [
+        sectionId,
+        classInfo.sectionName?.name
+          ? `Section ${classInfo.sectionName.name}`
+          : null,
+      ],
+    ];
+
+    labels.forEach(([segment, label]) => {
+      if (!segment || !label) return;
+      try {
+        sessionStorage.setItem("breadcrumb_label_" + segment, label);
+      } catch (_) {}
+      window.dispatchEvent(
+        new CustomEvent("breadcrumb:update-label", {
+          detail: { segment, label },
+        })
+      );
+    });
+  }, [classInfo, classId, sectionId]);
+
   if (loading) {
     return (
       <div className="p-6">

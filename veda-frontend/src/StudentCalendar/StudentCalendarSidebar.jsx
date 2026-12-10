@@ -70,7 +70,7 @@ export default function StudentCalendarSidebar({
             flex items-center justify-center
             rounded-lg
             text-gray-600
-            hover:bg-gray-100
+            hover:bg-gray-200
             hover:text-gray-900
             transition
           "
@@ -106,8 +106,8 @@ export default function StudentCalendarSidebar({
                 transition-all
                 ${
                   isActive
-                    ? "bg-blue-50 text-blue-600"
-                    : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                    ? "bg-indigo-600 text-white font-bold"
+                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
                 }
               `}
               title={!isSidebarOpen ? "Annual Calendar" : undefined}
@@ -139,7 +139,8 @@ export default function StudentCalendarSidebar({
                 px-3
                 gap-3
                 rounded-lg
-                hover:bg-gray-100
+                hover:bg-blue-50
+                hover:text-blue-700
                 text-gray-700
                 transition
               "
@@ -166,7 +167,8 @@ export default function StudentCalendarSidebar({
                     py-2
                     text-sm
                     rounded-md
-                    hover:bg-gray-100
+                    hover:bg-blue-50
+                    hover:text-blue-700
                     text-gray-600
                   "
                 >
@@ -183,7 +185,8 @@ export default function StudentCalendarSidebar({
                     py-2
                     text-sm
                     rounded-md
-                    hover:bg-gray-100
+                    hover:bg-blue-50
+                    hover:text-blue-700
                     text-gray-600
                   "
                 >
@@ -201,7 +204,8 @@ export default function StudentCalendarSidebar({
               flex justify-center
               py-2
               rounded-lg
-              hover:bg-gray-100
+              hover:bg-blue-50
+              hover:text-blue-700
               text-gray-700
               transition
             "

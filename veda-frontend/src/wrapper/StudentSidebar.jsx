@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useAccess } from "../access/useAccess";
 import {
   FiBookOpen,
@@ -50,6 +50,7 @@ const MODULES = [
 export default function StudentSidebar() {
   const [open, setOpen] = useState(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { canViewModule } = useAccess();
 
@@ -71,8 +72,15 @@ export default function StudentSidebar() {
         Main
       </div>
 
-      {/* Dashboard (NOT clickable) */}
-      <div className="px-6 py-2 text-gray-800 font-medium">
+      {/* Dashboard */}
+      <div
+        onClick={() => navigate("/student-front")}
+        className={`px-6 py-2 rounded-lg font-medium cursor-pointer transition ${
+          location.pathname === "/student-front"
+            ? "bg-indigo-600 text-white font-bold"
+            : "text-gray-800 hover:bg-blue-50 hover:text-blue-700"
+        }`}
+      >
         Dashboard
       </div>
 
@@ -85,7 +93,11 @@ export default function StudentSidebar() {
       {visibleModules.map((mod) => (
         <div key={mod.name}>
           <div
-            className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-indigo-50"
+            className={`flex items-center justify-between px-4 py-3 cursor-pointer transition ${
+              open === mod.name
+                ? "bg-indigo-600 text-white font-bold"
+                : "hover:bg-blue-50 hover:text-blue-700"
+            }`}
             onClick={() => setOpen(open === mod.name ? null : mod.name)}
           >
             <div className="flex items-center gap-3">
@@ -101,15 +113,22 @@ export default function StudentSidebar() {
 
           {open === mod.name && (
             <div className="ml-8">
-              {mod.subs.map((s) => (
-                <div
-                  key={s.path}
-                  onClick={() => navigate(s.path)}
-                  className="py-2 text-sm cursor-pointer text-gray-600 hover:text-indigo-600"
-                >
-                  {s.label}
-                </div>
-              ))}
+              {mod.subs.map((s) => {
+                const isActive = location.pathname === s.path;
+                return (
+                  <div
+                    key={s.path}
+                    onClick={() => navigate(s.path)}
+                    className={`py-2 px-2 rounded-md text-sm cursor-pointer transition ${
+                      isActive
+                        ? "bg-indigo-600 text-white font-bold"
+                        : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
+                    }`}
+                  >
+                    {s.label}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -119,7 +138,7 @@ export default function StudentSidebar() {
   <button
     onClick={() => setSettingsOpen(!settingsOpen)}
     className="flex items-center h-10 w-full rounded-lg px-2 gap-3
-    text-gray-700 hover:bg-gray-100 transition-colors"
+    text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
   >
     <span className="flex w-6 justify-center">
       <FiSettings size={18} />
@@ -132,7 +151,11 @@ export default function StudentSidebar() {
     <div className="ml-10 mt-3 space-y-2 text-sm text-gray-700">
       <div
         onClick={() => navigate("/student/settings/profile")}
-        className="cursor-pointer hover:text-indigo-600"
+        className={`cursor-pointer px-2 py-1 rounded-md ${
+          location.pathname === "/student/settings/profile"
+            ? "bg-indigo-600 text-white font-bold"
+            : "hover:bg-blue-50 hover:text-blue-700"
+        }`}
       >
         Profile Settings
       </div>

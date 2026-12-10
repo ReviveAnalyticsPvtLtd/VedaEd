@@ -101,8 +101,8 @@ export default function TeacherCommunicationSidebar({
                   }
                   ${
                     isActive
-                      ? "bg-blue-100 text-blue-700 font-medium"
-                      : "hover:bg-gray-100 text-gray-700"
+                      ? "bg-indigo-600 text-white font-bold"
+                      : "hover:bg-blue-50 hover:text-blue-700"
                   }`}
               >
                 <span className="flex w-6 justify-center shrink-0">
@@ -142,8 +142,8 @@ export default function TeacherCommunicationSidebar({
             }
             ${
               location.pathname.startsWith("/teacher/settings")
-                ? "bg-blue-100 text-blue-700 font-medium"
-                : "hover:bg-gray-100 text-gray-700"
+                ? "bg-indigo-600 text-white font-bold"
+                : "hover:bg-blue-50 hover:text-blue-700"
             }`}
         >
           <span className="flex w-6 justify-center shrink-0">
@@ -172,8 +172,8 @@ export default function TeacherCommunicationSidebar({
               className={`block w-full text-left rounded-md px-2 py-2 text-sm transition
                 ${
                   location.pathname === "/teacher/settings/profile"
-                    ? "bg-blue-50 text-blue-700 font-medium"
-                    : "text-gray-600 hover:bg-gray-100"
+                    ? "bg-indigo-600 text-white font-bold"
+                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
                 }`}
             >
               Profile Settings
@@ -187,8 +187,8 @@ export default function TeacherCommunicationSidebar({
               className={`block w-full text-left rounded-md px-2 py-2 text-sm transition
                 ${
                   location.pathname === "/teacher/settings/account"
-                    ? "bg-blue-50 text-blue-700 font-medium"
-                    : "text-gray-600 hover:bg-gray-100"
+                    ? "bg-indigo-600 text-white font-bold"
+                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
                 }`}
             >
               Account Settings

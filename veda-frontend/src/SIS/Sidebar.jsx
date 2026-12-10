@@ -83,8 +83,8 @@ export default function Sidebar({
               className={`flex items-center h-10 rounded-lg transition-all
   ${isSidebarOpen ? "px-3 gap-3" : "px-0 justify-center"}
   ${isActive
-    ? "bg-blue-100 text-blue-700 font-medium"
-    : "hover:bg-gray-100 text-gray-700"
+    ? "bg-indigo-600 text-white font-medium"
+    : "hover:bg-blue-50 hover:text-blue-600 text-gray-700"
   }
 `}
 
@@ -103,7 +103,7 @@ export default function Sidebar({
   <button
     onClick={() => setSettingsOpen(!settingsOpen)}
     className="flex items-center h-10 w-full rounded-lg
-    px-2 gap-3 text-gray-700 hover:bg-gray-100
+    px-2 gap-3 text-gray-700 hover:bg-blue-50 hover:text-blue-600
     transition-colors"
   >
     <span className="flex w-6 justify-center">

@@ -105,7 +105,7 @@ export default function AdminSettingsSidebar({
           to="/admin-front"
           className={`flex items-center h-10 rounded-lg transition-all
           ${isSidebarOpen ? "px-3 gap-3" : "justify-center"}
-          hover:bg-gray-100 text-gray-800`}
+          hover:bg-blue-50 hover:text-blue-700 text-gray-800`}
         >
           <span className="flex w-6 justify-center">
             <FiArrowLeft size={18} />
@@ -138,8 +138,8 @@ export default function AdminSettingsSidebar({
                   ${isSidebarOpen ? "px-3 gap-3" : "justify-center"}
                   ${
                     isActive
-                      ? "bg-blue-100 text-blue-700 font-medium"
-                      : "hover:bg-gray-100 text-gray-700"
+                      ? "bg-indigo-600 text-white font-medium"
+                      : "hover:bg-blue-50 hover:text-blue-700"
                   }`}
                 >
                   <span className="flex w-6 justify-center">
