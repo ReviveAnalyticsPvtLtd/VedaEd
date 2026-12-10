@@ -93,8 +93,8 @@ export default function CommunicationSidebar({
                 ${isSidebarOpen ? "px-3 gap-3" : "px-0 justify-center"}
                 ${
                   isActive
-                    ? "bg-blue-100 text-blue-700 font-medium"
-                    : "hover:bg-gray-100 text-gray-700"
+                    ? "bg-indigo-600 text-white font-medium"
+                    : "hover:bg-blue-50 hover:text-blue-700"
                 }`}
             >
               <span className="flex w-6 justify-center">{item.icon}</span>
@@ -117,8 +117,8 @@ export default function CommunicationSidebar({
               className={`flex items-center w-full h-10 px-3 gap-3 rounded-lg transition-all
                 ${
                   location.pathname.startsWith("/superadmin/communication/")
-                    ? "bg-blue-100 text-blue-700 font-medium"
-                    : "hover:bg-gray-100 text-gray-700"
+                    ? "bg-indigo-600 text-white font-medium"
+                    : "hover:bg-blue-50 hover:text-blue-700"
                 }`}
             >
               <span className="flex w-6 justify-center">
@@ -133,7 +133,7 @@ export default function CommunicationSidebar({
                   onClick={() =>
                     navigate("/superadmin/settings/profile")
                   }
-                  className="block w-full text-left px-2 py-1.5 rounded hover:bg-gray-100"
+                  className="block w-full text-left px-2 py-1.5 rounded hover:bg-blue-50 hover:text-blue-700"
                 >
                   Profile Settings
                 </button>
@@ -142,7 +142,7 @@ export default function CommunicationSidebar({
                   onClick={() =>
                     navigate("/superadmin/settings/account")
                   }
-                  className="block w-full text-left px-2 py-1.5 rounded hover:bg-gray-100"
+                  className="block w-full text-left px-2 py-1.5 rounded hover:bg-blue-50 hover:text-blue-700"
                 >
                   Account Settings
                 </button>
@@ -152,7 +152,7 @@ export default function CommunicationSidebar({
         ) : (
           <button
             onClick={() => navigate("/superadmin/settings/account")}
-            className="flex justify-center w-full py-2 rounded-lg hover:bg-gray-100"
+            className="flex justify-center w-full py-2 rounded-lg hover:bg-blue-50 hover:text-blue-700"
           >
             <FiSettings size={20} className="text-gray-600" />
           </button>

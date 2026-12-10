@@ -101,7 +101,7 @@ export default function TeacherProfileSettingsSidebar({
           to="/teacher"
           className={`flex items-center h-10 rounded-lg
           ${isSidebarOpen ? "px-3 gap-3" : "justify-center"}
-          hover:bg-gray-100`}
+          hover:bg-blue-50 hover:text-blue-700`}
         >
           <FiArrowLeft size={18} />
           {isSidebarOpen && (
@@ -127,8 +127,8 @@ export default function TeacherProfileSettingsSidebar({
                 ${isSidebarOpen ? "px-3 gap-3" : "justify-center"}
                 ${
                   location.pathname === item.path
-                    ? "bg-blue-100 text-blue-700"
-                    : "hover:bg-gray-100"
+                    ? "bg-indigo-600 text-white font-bold"
+                    : "hover:bg-blue-50 hover:text-blue-700"
                 }`}
               >
                 {item.icon}

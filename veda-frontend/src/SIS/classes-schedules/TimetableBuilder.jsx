@@ -298,8 +298,26 @@ const TimetableBuilder = () => {
   }, [currentAssignment, teachers]);
 
   const availableTeachers = useMemo(() => {
-    return teachers;
-  }, [teachers]);
+    // Only teachers explicitly assigned to the selected class/section may be
+    // picked while building the timetable. Assignments live in AssignTeacher
+    // (Class + Section + teachers[]).
+    const assignedIds = new Set();
+    const assigned = Array.isArray(currentAssignment?.teachers)
+      ? currentAssignment.teachers
+      : [];
+
+    assigned.forEach((teacher) => {
+      const id = idOf(teacher);
+      if (id) assignedIds.add(String(id));
+    });
+
+    const classTeacherId = idOf(currentAssignment?.classTeacher);
+    if (classTeacherId) assignedIds.add(String(classTeacherId));
+
+    return teachers.filter((teacher) =>
+      assignedIds.has(String(teacher._id))
+    );
+  }, [teachers, currentAssignment]);
 
   const teachingPeriods = useMemo(
     () => periods.filter((p) => p.type !== "LUNCH"),
@@ -943,8 +961,7 @@ const TimetableBuilder = () => {
   ]);
 
   const buildDefaultRequirements = useCallback(() => {
-    const firstTeacher =
-      availableTeachers[0]?._id || teachers[0]?._id || "";
+    const firstTeacher = availableTeachers[0]?._id || "";
     const allDays = [...DEFAULT_WORKING_DAYS];
     return subjectOptions
       .filter((subject) => subject?._id)
@@ -957,7 +974,7 @@ const TimetableBuilder = () => {
         subjectName: subject.subjectName || subject.name || "Subject",
         teacherName: firstTeacher ? teacherNameOf(firstTeacher) : "",
       }));
-  }, [subjectOptions, availableTeachers, teachers, teacherNameOf]);
+  }, [subjectOptions, availableTeachers, teacherNameOf]);
 
   const startCreateChoice = useCallback(() => {
     setMode("create");
@@ -2352,6 +2369,15 @@ const TimetableBuilder = () => {
           </div>
         )}
 
+        {availableTeachers.length === 0 && (
+          <div className="inline-note error">
+            No teacher is assigned to {clsName || "this class"}
+            {secName ? ` / ${secName}` : ""}. Assign teachers to this class in
+            Classes &amp; Schedules → Assign Teacher first, then reload this
+            page.
+          </div>
+        )}
+
         <div className="actions" style={{ marginTop: 12 }}>
           <button className="btn" onClick={() => setStep(1)}>
             Back
@@ -2676,6 +2702,13 @@ const TimetableBuilder = () => {
                 </option>
               ))}
             </select>
+            {availableTeachers.length === 0 && (
+              <div className="inline-note error">
+                No teacher is assigned to {clsName || "this class"}
+                {secName ? ` / ${secName}` : ""}. Assign teachers in Classes
+                &amp; Schedules → Assign Teacher first.
+              </div>
+            )}
           </div>
           <div className="field">
             <label>Room</label>

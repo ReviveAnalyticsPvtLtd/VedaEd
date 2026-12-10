@@ -72,8 +72,8 @@ export default function SuperAdminHRSidebar({
                 ${isSidebarOpen ? "px-3 gap-3" : "justify-center"}
                 ${
                   isActive
-                    ? "bg-blue-100 text-blue-700 font-medium"
-                    : "hover:bg-gray-100 text-gray-700"
+                    ? "bg-indigo-600 text-white font-medium"
+                    : "hover:bg-blue-50 hover:text-blue-700"
                 }`
               }
             >
@@ -88,7 +88,7 @@ export default function SuperAdminHRSidebar({
         <button
           onClick={() => setSettingsOpen(!settingsOpen)}
           className="flex h-10 w-full items-center rounded-lg px-3 gap-3
-          hover:bg-gray-100 text-gray-700"
+          hover:bg-blue-50 hover:text-blue-700 text-gray-700"
         >
           <FiSettings />
           {isSidebarOpen && (
@@ -109,8 +109,8 @@ export default function SuperAdminHRSidebar({
                   `block px-3 py-2 rounded-md text-sm transition
                   ${
                     isActive
-                      ? "bg-blue-50 text-blue-700"
-                      : "hover:bg-gray-100"
+                      ? "bg-indigo-600 text-white font-medium"
+                      : "hover:bg-blue-50 hover:text-blue-700"
                   }`
                 }
               >

@@ -108,8 +108,8 @@ export default function CommunicationParentSidebar({
                   ${isSidebarOpen ? "px-3 gap-3" : "px-0 justify-center"}
                   ${
                     isActive
-                      ? "bg-blue-100 text-blue-700 font-medium"
-                      : "hover:bg-gray-100 text-gray-700"
+                      ? "bg-indigo-600 text-white font-bold"
+                      : "hover:bg-blue-50 hover:text-blue-700"
                   }
                 `}
               >
@@ -137,7 +137,7 @@ export default function CommunicationParentSidebar({
               type="button"
               onClick={() => setSettingsOpen(!settingsOpen)}
               className="w-full flex items-center h-10 px-3 gap-3
-              rounded-lg hover:bg-gray-100 text-gray-700 transition"
+              rounded-lg hover:bg-blue-50 hover:text-blue-700 transition"
             >
               <span className="flex w-6 justify-center">
                 <FiSettings size={18} />
@@ -156,7 +156,7 @@ export default function CommunicationParentSidebar({
                   type="button"
                   onClick={handleProfileSettings}
                   className="w-full text-left px-3 py-2 text-sm
-                  rounded-md hover:bg-gray-100 text-gray-600"
+                  rounded-md hover:bg-blue-50 hover:text-blue-700"
                 >
                   Profile Settings
                 </button>
@@ -165,7 +165,7 @@ export default function CommunicationParentSidebar({
                   type="button"
                   onClick={handleAccountSettings}
                   className="w-full text-left px-3 py-2 text-sm
-                  rounded-md hover:bg-gray-100 text-gray-600"
+                  rounded-md hover:bg-blue-50 hover:text-blue-700"
                 >
                   Account Settings
                 </button>
@@ -177,7 +177,7 @@ export default function CommunicationParentSidebar({
             type="button"
             onClick={() => setSettingsOpen(!settingsOpen)}
             className="w-full flex justify-center py-2 rounded-lg
-            hover:bg-gray-100 text-gray-700 transition"
+            hover:bg-blue-50 hover:text-blue-700 transition"
             title="Settings"
           >
             <FiSettings size={18} />

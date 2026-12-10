@@ -34,6 +34,9 @@ const breadcrumbLabels = {
   timetable: "Timetable",
   "add-class": "Add Class",
   "add-subject": "Add Subject",
+  "class-detail": "Class Detail",
+  "class-timetable": "Class Timetable",
+  "teacher-timetable": "Teacher Timetable",
 
   profile: "Profile",
   reports: "Reports",
@@ -81,6 +84,9 @@ const routeRedirects = {
   "/admin/student-profile": "/admin/students",
   "/superadmin/student-profile": "/superadmin/students",
   "/admission/final-student-profile": "/admission/final-student-list",
+  "/admin/classes-schedules/class-detail": "/admin/classes-schedules/classes",
+  "/superadmin/sis/classes-schedules/class-detail":
+    "/superadmin/sis/classes-schedules/classes",
 };
 
 const isMongoObjectId = (str) => /^[0-9a-fA-F]{24}$/.test(String(str || "").trim());
@@ -328,13 +334,15 @@ export function Breadcrumbs() {
         const rawPath = "/" + pathSegments.slice(0, index + 1).join("/");
         const targetPath = routeRedirects[rawPath] || rawPath;
         const isLast = index === pathSegments.length - 1;
+        const isParamSegment =
+          isMongoObjectId(segment) || isHashedId(segment);
         const label = resolveSegmentLabel(segment, index);
 
         return (
           <div key={rawPath} className="flex items-center gap-2">
             <span className="text-gray-400">/</span>
 
-            {isLast ? (
+            {isLast || isParamSegment ? (
               <span className="font-medium text-gray-800">
                 {label}
               </span>

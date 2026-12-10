@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
@@ -141,9 +140,9 @@ export default function StaffSidebar() {
             rounded-lg font-medium cursor-pointer
             transition
             ${
-              location.pathname === "/teacher"
-                ? "bg-blue-100 text-blue-700"
-                : "text-gray-800 hover:bg-gray-100"
+              location.pathname === "/staff-front"
+                ? "bg-indigo-600 text-white font-bold"
+                : "text-gray-800 hover:bg-blue-50 hover:text-blue-700"
             }
             ${!isSidebarOpen ? "justify-center px-0" : ""}
           `}
@@ -174,7 +173,12 @@ export default function StaffSidebar() {
                   className={`
                     flex items-center justify-between
                     px-3 py-3 rounded-lg cursor-pointer
-                    hover:bg-indigo-50 transition
+                    ${
+                      isOpen
+                        ? "bg-indigo-600 text-white font-bold"
+                        : "hover:bg-blue-50 hover:text-blue-700"
+                    }
+                    transition
                     ${!isSidebarOpen ? "justify-center px-0" : ""}
                   `}
                   onClick={() =>
@@ -219,8 +223,8 @@ export default function StaffSidebar() {
                             cursor-pointer transition
                             ${
                               isActive
-                                ? "bg-blue-50 text-blue-700 font-medium"
-                                : "text-gray-600 hover:bg-gray-100 hover:text-indigo-600"
+                                ? "bg-indigo-600 text-white font-bold"
+                                : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
                             }
                           `}
                         >
@@ -246,7 +250,7 @@ export default function StaffSidebar() {
           className={`
             flex items-center h-10 w-full rounded-lg
             px-2 gap-3 text-gray-700
-            hover:bg-gray-100 transition-colors mt-2
+            hover:bg-blue-50 hover:text-blue-700 transition-colors mt-2
             ${
               !isSidebarOpen ? "justify-center px-0" : ""
             }
@@ -267,11 +271,11 @@ export default function StaffSidebar() {
                 navigate("/teacher/settings/profile")
               }
               className={`
-                cursor-pointer
+                cursor-pointer px-2 py-1 rounded-md
                 ${
                   location.pathname === "/teacher/settings/profile"
-                    ? "text-blue-600 font-medium"
-                    : "hover:text-indigo-600"
+                    ? "bg-indigo-600 text-white font-bold"
+                    : "hover:bg-blue-50 hover:text-blue-700"
                 }
               `}
             >

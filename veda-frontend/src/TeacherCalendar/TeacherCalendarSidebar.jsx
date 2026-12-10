@@ -53,7 +53,7 @@ export default function TeacherCalendarSidebar({
           left-3
           p-2
           rounded-md
-          hover:bg-gray-100
+          hover:bg-gray-200
           transition
           z-10
         "
@@ -78,9 +78,9 @@ export default function TeacherCalendarSidebar({
             items-center
             h-10
             rounded-lg
-            bg-blue-100
-            text-blue-700
-            font-medium
+            bg-indigo-600
+            text-white
+            font-bold
             transition-all
             ${
               isSidebarOpen
@@ -133,8 +133,8 @@ export default function TeacherCalendarSidebar({
               window.location.pathname.startsWith(
                 "/teacher/settings"
               )
-                ? "bg-blue-100 text-blue-700 font-medium"
-                : "hover:bg-gray-100 text-gray-700"
+                ? "bg-indigo-600 text-white font-bold"
+                : "hover:bg-blue-50 hover:text-blue-700"
             }
           `}
         >
@@ -174,8 +174,8 @@ export default function TeacherCalendarSidebar({
                 ${
                   window.location.pathname ===
                   "/teacher/settings/profile"
-                    ? "bg-blue-50 text-blue-700 font-medium"
-                    : "text-gray-600 hover:bg-gray-100"
+                    ? "bg-indigo-600 text-white font-bold"
+                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
                 }
               `}
             >
@@ -199,8 +199,8 @@ export default function TeacherCalendarSidebar({
                 ${
                   window.location.pathname ===
                   "/teacher/settings/account"
-                    ? "bg-blue-50 text-blue-700 font-medium"
-                    : "text-gray-600 hover:bg-gray-100"
+                    ? "bg-indigo-600 text-white font-bold"
+                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
                 }
               `}
             >

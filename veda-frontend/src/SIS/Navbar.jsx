@@ -61,7 +61,7 @@ export default function Navbar({ searchQuery, setSearchQuery }) {
       {/* RIGHT */}
       <div className="flex items-center gap-3 pr-6">
         {role && (
-          <span className="text-sm px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 font-medium">
+          <span className="text-sm px-3 py-1 rounded-full bg-indigo-100 text-[#1f2937] font-medium">
             {role.toUpperCase()}
           </span>
         )}
