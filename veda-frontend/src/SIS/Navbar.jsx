@@ -1,12 +1,14 @@
 import { FiBell, FiSettings, FiHome, FiLogOut } from "react-icons/fi";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { clearAuthSession } from "../utils/authSession";
 import { getAuthRole } from "../utils/authStorage";
 
 export default function Navbar({ searchQuery, setSearchQuery }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [role, setRole] = useState(null);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     setRole(getAuthRole());
@@ -27,6 +29,16 @@ export default function Navbar({ searchQuery, setSearchQuery }) {
     await clearAuthSession();
     navigate("/");
   };
+
+  const isSettingsActive = (() => {
+    const p = location.pathname || "";
+    if (role === "superadmin") return p.startsWith("/superadmin/settings");
+    if (role === "admin") return p.startsWith("/admin-front/settings");
+    if (role === "teacher" || role === "staff") return p.startsWith("/teacher/settings");
+    if (role === "parent") return p.startsWith("/parent/settings");
+    if (role === "student") return p.startsWith("/student/settings");
+    return false;
+  })();
 
   return (
     <div className="fixed top-0 left-0 right-0 h-16 bg-white border-b shadow-sm z-50 flex items-center px-4">
@@ -67,8 +79,17 @@ export default function Navbar({ searchQuery, setSearchQuery }) {
         )}
 
         {/* Bell */}
-        <button className="p-2.5 bg-gray-100 rounded-xl hover:bg-gray-200">
-          <FiBell className="w-5 h-5 text-gray-700" />
+        <button
+          type="button"
+          title="Notifications"
+          onClick={() => setNotifOpen((v) => !v)}
+          className={`p-2.5 rounded-xl transition ${
+            notifOpen
+              ? "bg-indigo-600 text-white"
+              : "bg-gray-100 text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+          }`}
+        >
+          <FiBell className="w-5 h-5" />
         </button>
 
         {/* HOME (between settings & logout) */}
@@ -90,9 +111,13 @@ export default function Navbar({ searchQuery, setSearchQuery }) {
             else if (role === "student") navigate("/student/settings/profile");
           }}
           title="Settings"
-          className="p-2.5 bg-gray-100 rounded-xl hover:bg-gray-200"
+          className={`p-2.5 rounded-xl transition ${
+            isSettingsActive
+              ? "bg-indigo-600 text-white"
+              : "bg-gray-100 text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+          }`}
         >
-          <FiSettings className="w-5 h-5 text-gray-700" />
+          <FiSettings className="w-5 h-5" />
         </button>
 
         {/* Logout */}
@@ -100,9 +125,9 @@ export default function Navbar({ searchQuery, setSearchQuery }) {
           <button
             onClick={handleLogout}
             title="Logout"
-            className="p-2.5 bg-red-50 rounded-xl hover:bg-red-100"
+            className="p-2.5 bg-red-50 text-red-600 rounded-xl transition hover:bg-red-100 active:bg-red-600 active:text-white"
           >
-            <FiLogOut className="w-5 h-5 text-red-600" />
+            <FiLogOut className="w-5 h-5" />
           </button>
         )}
       </div>
