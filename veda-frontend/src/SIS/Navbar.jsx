@@ -3,12 +3,21 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { clearAuthSession } from "../utils/authSession";
 import { getAuthRole } from "../utils/authStorage";
+import { useTheme } from "../context/ThemeContext";
+import { resolveSchoolLogoUrl } from "../Setup-Module/utils/schoolLogoUrl";
 
 export default function Navbar({ searchQuery, setSearchQuery }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [role, setRole] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const { schoolLogo, schoolName } = useTheme();
+  const logoUrl = resolveSchoolLogoUrl(schoolLogo);
+  const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [logoUrl]);
 
   useEffect(() => {
     setRole(getAuthRole());
@@ -45,16 +54,27 @@ export default function Navbar({ searchQuery, setSearchQuery }) {
 
       {/* LEFT LOGO */}
       <div className="flex items-center pl-6 w-64 select-none">
-        <img
-          src={`${process.env.PUBLIC_URL}/VedaSchool-Light-theme.svg`}
-          alt="VedaSchool"
-          className="h-8 w-auto block dark:hidden"
-        />
-        <img
-          src={`${process.env.PUBLIC_URL}/VedaSchool-dark-theme.svg`}
-          alt="VedaSchool"
-          className="h-8 w-auto hidden dark:block"
-        />
+        {logoUrl && !logoError ? (
+          <img
+            src={logoUrl}
+            alt={schoolName || "School logo"}
+            className="h-10 w-auto max-w-[180px] object-contain"
+            onError={() => setLogoError(true)}
+          />
+        ) : (
+          <>
+            <img
+              src={`${process.env.PUBLIC_URL}/VedaSchool-Light-theme.svg`}
+              alt="VedaSchool"
+              className="h-8 w-auto block dark:hidden"
+            />
+            <img
+              src={`${process.env.PUBLIC_URL}/VedaSchool-dark-theme.svg`}
+              alt="VedaSchool"
+              className="h-8 w-auto hidden dark:block"
+            />
+          </>
+        )}
       </div>
 
       {/* SEARCH */}

@@ -1,203 +1,33 @@
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import {
-  FiFileText,
-  FiMail,
-  FiSend,
-  FiMessageCircle,
-  FiSettings,
-  FiMenu,
-  FiHome,
-  FiChevronDown,
-  FiChevronUp,
-} from "react-icons/fi";
-import { useEffect, useState } from "react";
-import SidebarProfile from "../components/common/SidebarProfile";
+import { FiFileText, FiMail, FiSend, FiMessageCircle, FiHome } from "react-icons/fi";
+import CommunicationSidebarBase from "../components/communication/CommunicationSidebarBase";
 
 export default function TeacherCommunicationSidebar({
   searchQuery = "",
   isSidebarOpen,
   setIsSidebarOpen,
 }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-
-  // CURRENT USER
-
-
-
-  useEffect(() => {
-    document.documentElement.style.setProperty(
-      "--sidebar-width",
-      isSidebarOpen ? "256px" : "56px"
-    );
-  }, [isSidebarOpen]);
-
   const menuItems = [
-    {
-      name: "Dashboard",
-      path: "/teacher-communication/dashboard",
-      icon: <FiHome size={18} />,
-    },
-    {
-      name: "Logs",
-      path: "/teacher-communication/logs",
-      icon: <FiFileText size={18} />,
-      end: true,
-    },
-    {
-      name: "Notices",
-      path: "/teacher-communication/notices",
-      icon: <FiMail size={18} />,
-    },
-    {
-      name: "Messages",
-      path: "/teacher-communication/messages",
-      icon: <FiSend size={18} />,
-    },
-    {
-      name: "Complaints",
-      path: "/teacher-communication/complaints",
-      icon: <FiMessageCircle size={18} />,
-    },
+    { name: "Dashboard", path: "/teacher-communication/dashboard", icon: <FiHome size={18} /> },
+    { name: "Logs", path: "/teacher-communication/logs", icon: <FiFileText size={18} />, end: true },
+    { name: "Notices", path: "/teacher-communication/notices", icon: <FiMail size={18} /> },
+    { name: "Messages", path: "/teacher-communication/messages", icon: <FiSend size={18} /> },
+    { name: "Complaints", path: "/teacher-communication/complaints", icon: <FiMessageCircle size={18} /> },
   ];
 
-  const filteredItems = menuItems.filter((item) =>
-    item.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const settingsItems = [
+    { label: "Profile Settings", path: "/teacher/settings/profile" },
+    { label: "Account Settings", path: "/teacher/settings/account" },
+  ];
 
   return (
-    <div
-      className={`fixed top-16 left-0 h-[calc(100vh-64px)] bg-white border-r shadow-sm
-      transition-all duration-300 z-30 overflow-hidden flex flex-col
-      ${isSidebarOpen ? "w-64" : "w-14"}`}
-    >
-      {/* TOGGLE */}
-      <button
-        onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-        className="absolute top-3 left-3 p-2 rounded-md hover:bg-gray-200 transition z-10"
-      >
-        <FiMenu size={20} />
-      </button>
-
-      {/* MENU */}
-      <div className="flex-1 min-h-0 overflow-y-auto mt-14 px-3">
-        <ul className="space-y-1">
-          {filteredItems.map((item) => {
-            const isActive = item.end
-              ? location.pathname === item.path
-              : location.pathname.startsWith(item.path);
-
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                end={item.end}
-                className={`flex items-center h-10 rounded-lg transition-all
-                  ${
-                    isSidebarOpen
-                      ? "px-3 gap-3"
-                      : "px-0 justify-center"
-                  }
-                  ${
-                    isActive
-                      ? "bg-indigo-600 text-white font-bold"
-                      : "hover:bg-blue-50 hover:text-blue-700"
-                  }`}
-              >
-                <span className="flex w-6 justify-center shrink-0">
-                  {item.icon}
-                </span>
-
-                {isSidebarOpen && (
-                  <span className="whitespace-nowrap">
-                    {item.name}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
-        </ul>
-      </div>
-
-      {/* SETTINGS + PROFILE */}
-      <div className="shrink-0 border-t bg-white p-3">
-
-        {/* SETTINGS */}
-        <button
-          type="button"
-          onClick={() => {
-            if (!isSidebarOpen) {
-              setIsSidebarOpen(true);
-              setSettingsOpen(true);
-            } else {
-              setSettingsOpen(!settingsOpen);
-            }
-          }}
-          className={`flex items-center w-full h-10 rounded-lg transition-all
-            ${
-              isSidebarOpen
-                ? "px-3 gap-3"
-                : "px-0 justify-center"
-            }
-            ${
-              location.pathname.startsWith("/teacher/settings")
-                ? "bg-indigo-600 text-white font-bold"
-                : "hover:bg-blue-50 hover:text-blue-700"
-            }`}
-        >
-          <span className="flex w-6 justify-center shrink-0">
-            <FiSettings size={18} />
-          </span>
-
-          {isSidebarOpen && (
-            <>
-              <span className="flex-1 text-left whitespace-nowrap">
-                Settings
-              </span>
-
-              
-            </>
-          )}
-        </button>
-
-        {/* SETTINGS SUBMENU */}
-        {settingsOpen && isSidebarOpen && (
-          <div className="ml-9 mt-1 space-y-1">
-            <button
-              type="button"
-              onClick={() =>
-                navigate("/teacher/settings/profile")
-              }
-              className={`block w-full text-left rounded-md px-2 py-2 text-sm transition
-                ${
-                  location.pathname === "/teacher/settings/profile"
-                    ? "bg-indigo-600 text-white font-bold"
-                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
-                }`}
-            >
-              Profile Settings
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                navigate("/teacher/settings/account")
-              }
-              className={`block w-full text-left rounded-md px-2 py-2 text-sm transition
-                ${
-                  location.pathname === "/teacher/settings/account"
-                    ? "bg-indigo-600 text-white font-bold"
-                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700"
-                }`}
-            >
-              Account Settings
-            </button>
-          </div>
-        )}
-
-        <SidebarProfile isSidebarOpen={isSidebarOpen} role="teacher" />
-      </div>
-    </div>
+    <CommunicationSidebarBase
+      searchQuery={searchQuery}
+      isSidebarOpen={isSidebarOpen}
+      setIsSidebarOpen={setIsSidebarOpen}
+      menuItems={menuItems}
+      settingsItems={settingsItems}
+      profileRole="teacher"
+      settingsActivePrefix="/teacher/settings"
+    />
   );
 }

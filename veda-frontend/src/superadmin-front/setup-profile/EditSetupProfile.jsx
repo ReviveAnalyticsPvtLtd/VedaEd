@@ -12,7 +12,7 @@ const BASE = "/superadmin-front/setup-profile";
 
 export default function EditSetupProfile() {
   const navigate = useNavigate();
-  const { setPrimaryColor } = useTheme();
+  const { setPrimaryColor, setSchoolBranding } = useTheme();
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState("");
@@ -25,9 +25,13 @@ export default function EditSetupProfile() {
         if (res.data?.primaryThemeColor) {
           setPrimaryColor(res.data.primaryThemeColor);
         }
+        setSchoolBranding({
+          logo: res.data?.schoolLogo || "",
+          name: res.data?.schoolName || "",
+        });
       })
       .catch((err) => setError(err.message));
-  }, [setPrimaryColor]);
+  }, [setPrimaryColor, setSchoolBranding]);
 
   const save = () => {
     if (!form) return;
@@ -39,6 +43,10 @@ export default function EditSetupProfile() {
         if (form.primaryThemeColor) {
           setPrimaryColor(form.primaryThemeColor);
         }
+        setSchoolBranding({
+          logo: form.schoolLogo || "",
+          name: form.schoolName || "",
+        });
         setToast("Setup profile updated successfully.");
         setTimeout(() => navigate(BASE), 1500);
       })

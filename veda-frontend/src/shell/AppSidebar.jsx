@@ -209,11 +209,19 @@ export default function AppSidebar({
 
                 {/* SUB-MENU ITEMS */}
                 {isSidebarOpen && isOpen && mod.subs && (
-                  <div className="ml-9 mb-1 space-y-0.5 border-l-2 border-indigo-100 pl-2">
+                  <div className="ml-9 mt-1 mb-1 space-y-0.5 border-l-2 border-indigo-100 pl-2">
                     {mod.subs.map((sub) => {
-                      const isActive =
+                      const isMatch =
                         location.pathname === sub.path ||
                         location.pathname.startsWith(sub.path + "/");
+                      const hasMoreSpecificMatch = mod.subs.some(
+                        (other) =>
+                          other.path !== sub.path &&
+                          other.path.length > sub.path.length &&
+                          (location.pathname === other.path ||
+                            location.pathname.startsWith(other.path + "/"))
+                      );
+                      const isActive = isMatch && !hasMoreSpecificMatch;
 
                       return (
                         <div
