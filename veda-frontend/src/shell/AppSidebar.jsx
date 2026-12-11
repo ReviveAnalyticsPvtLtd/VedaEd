@@ -119,7 +119,7 @@ export default function AppSidebar({
       `}
     >
       {/* ================= MENU TOGGLE BUTTON ================= */}
-      <div className="h-14 shrink-0 flex items-center px-3 bg-white">
+      <div className={`h-14 shrink-0 flex items-center bg-white ${isSidebarOpen ? "px-3" : "px-0 justify-center"}`}>
         <button
           type="button"
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -133,13 +133,16 @@ export default function AppSidebar({
       {/* ================= SCROLLABLE MENU ITEMS ================= */}
       <div className="flex-1 min-h-0 overflow-y-auto scrollbar-none px-3">
         {/* MAIN SECTION */}
-        <div className="px-2 text-sm text-gray-500 font-semibold">Main</div>
+        {isSidebarOpen && (
+          <div className="px-2 text-sm text-gray-500 font-semibold">Main</div>
+        )}
 
         {/* DASHBOARD LINK */}
         <div
           onClick={() => navigate(dashboardPath)}
           className={`
-            flex items-center gap-3 px-3 py-2 mt-2 rounded-lg font-medium cursor-pointer transition
+            flex items-center py-2 mt-2 rounded-lg font-medium cursor-pointer transition
+            ${isSidebarOpen ? "px-3 gap-3" : "px-0 justify-center"}
             ${
               location.pathname === dashboardPath
                 ? "bg-indigo-600 text-white font-medium"
@@ -172,12 +175,13 @@ export default function AppSidebar({
                 {/* MODULE HEADER ROW */}
                 <div
                   className={`
-                    flex items-center justify-between px-3 py-3 rounded-lg cursor-pointer transition
+                    flex items-center py-3 rounded-lg cursor-pointer transition
+                    ${isSidebarOpen ? "justify-between px-3" : "justify-center px-0"}
                     ${isOpen ? "bg-indigo-600 text-white" : "hover:bg-indigo-50 text-gray-800"}
                   `}
                   onClick={() => setOpenModule(isOpen ? null : mod.name)}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className={`flex items-center ${isSidebarOpen ? "gap-3" : ""}`}>
                     <span
                       className={`flex w-6 justify-center ${
                         isOpen ? "text-white" : "text-gray-600"
@@ -205,11 +209,19 @@ export default function AppSidebar({
 
                 {/* SUB-MENU ITEMS */}
                 {isSidebarOpen && isOpen && mod.subs && (
-                  <div className="ml-9 mb-1 space-y-0.5 border-l-2 border-indigo-100 pl-2">
+                  <div className="ml-9 mt-1 mb-1 space-y-0.5 border-l-2 border-indigo-100 pl-2">
                     {mod.subs.map((sub) => {
-                      const isActive =
+                      const isMatch =
                         location.pathname === sub.path ||
                         location.pathname.startsWith(sub.path + "/");
+                      const hasMoreSpecificMatch = mod.subs.some(
+                        (other) =>
+                          other.path !== sub.path &&
+                          other.path.length > sub.path.length &&
+                          (location.pathname === other.path ||
+                            location.pathname.startsWith(other.path + "/"))
+                      );
+                      const isActive = isMatch && !hasMoreSpecificMatch;
 
                       return (
                         <div
@@ -242,7 +254,9 @@ export default function AppSidebar({
         <button
           type="button"
           onClick={() => setSettingsOpen(!settingsOpen)}
-          className="flex items-center h-10 w-full rounded-lg px-2 gap-3 text-gray-700 hover:bg-gray-100 transition-colors mt-2"
+          className={`flex items-center h-10 w-full rounded-lg text-gray-700 hover:bg-gray-100 transition-colors mt-2 ${
+            isSidebarOpen ? "px-2 gap-3" : "px-0 justify-center"
+          }`}
         >
           <span className="flex w-6 justify-center text-gray-600">
             <FiSettings size={18} />

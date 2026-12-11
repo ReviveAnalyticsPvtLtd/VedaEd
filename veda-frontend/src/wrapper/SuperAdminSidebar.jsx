@@ -179,7 +179,7 @@ const [settingsOpen, setSettingsOpen] = useState(false);
   "
 >
         {/* =========================
-    MAIN
+        MAIN
 ========================= */}
 <div className="px-2 text-sm text-gray-500 font-semibold">
   Main
@@ -225,9 +225,8 @@ const [settingsOpen, setSettingsOpen] = useState(false);
                 onClick={() =>
                   setOpenModule(isOpen ? null : mod.name)
                 }
-               className={`
-flex items-center justify-between
-px-3 py-3 rounded-lg cursor-pointer transition
+               className={`flex items-center justify-between
+                px-3 py-3 rounded-lg cursor-pointer transition
 ${
   isOpen
     ? "bg-indigo-50 text-indigo-600"
@@ -258,22 +257,36 @@ ${
               {/* SUB ROUTES */}
               {isOpen && isSidebarOpen && (
                 <div className="ml-8 mt-1">
-                  {mod.subs.map((s) => (
-                    <NavLink
-                      key={s.path}
-                      to={s.path}
-                      className={({ isActive }) =>
-                        `block py-2 text-sm rounded px-2 transition
+                  {mod.subs.map((s) => {
+                    const isMatch =
+                      location.pathname === s.path ||
+                      location.pathname.startsWith(s.path + "/");
+                    const hasMoreSpecificMatch = mod.subs.some(
+                      (other) =>
+                        other.path !== s.path &&
+                        other.path.length > s.path.length &&
+                        (location.pathname === other.path ||
+                          location.pathname.startsWith(other.path + "/"))
+                    );
+                    const isActive = isMatch && !hasMoreSpecificMatch;
+
+                    return (
+                      <NavLink
+                        key={s.path}
+                        to={s.path}
+                        className={() =>
+                          `block py-2 text-sm rounded px-2 transition
                         ${
                           isActive
                             ? "text-blue-700 font-medium"
                             : "text-gray-600 hover:text-blue-600"
                         }`
-                      }
-                    >
-                      {s.label}
-                    </NavLink>
-                  ))}
+                        }
+                      >
+                        {s.label}
+                      </NavLink>
+                    );
+                  })}
                 </div>
               )}
             </div>

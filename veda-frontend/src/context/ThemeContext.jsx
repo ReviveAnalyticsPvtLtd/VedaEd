@@ -43,6 +43,22 @@ export const ThemeProvider = ({ children }) => {
     return DEFAULT_PRIMARY_THEME_COLOR;
   });
 
+  const [schoolLogo, setSchoolLogoState] = useState(() => {
+    try {
+      return localStorage.getItem("schoolLogo") || "";
+    } catch (e) {
+      return "";
+    }
+  });
+
+  const [schoolName, setSchoolNameState] = useState(() => {
+    try {
+      return localStorage.getItem("schoolName") || "";
+    } catch (e) {
+      return "";
+    }
+  });
+
   const getSystemTheme = useCallback(() => {
     if (typeof window !== "undefined" && window.matchMedia) {
       return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -125,6 +141,29 @@ export const ThemeProvider = ({ children }) => {
     applyPrimaryColorToDOM(normalized);
   }, []);
 
+  const setSchoolBranding = useCallback(({ logo, name } = {}) => {
+    if (logo !== undefined) {
+      const nextLogo = logo || "";
+      setSchoolLogoState(nextLogo);
+      try {
+        if (nextLogo) localStorage.setItem("schoolLogo", nextLogo);
+        else localStorage.removeItem("schoolLogo");
+      } catch (e) {
+        console.error("Failed to save schoolLogo to localStorage", e);
+      }
+    }
+    if (name !== undefined) {
+      const nextName = name || "";
+      setSchoolNameState(nextName);
+      try {
+        if (nextName) localStorage.setItem("schoolName", nextName);
+        else localStorage.removeItem("schoolName");
+      } catch (e) {
+        console.error("Failed to save schoolName to localStorage", e);
+      }
+    }
+  }, []);
+
   // Apply theme mode on mount and when theme state changes
   useEffect(() => {
     applyThemeToDOM(theme);
@@ -198,15 +237,32 @@ export const ThemeProvider = ({ children }) => {
         // Silently catch to not disrupt unauthenticated or offline states
       });
 
-    // 2. Fetch organization setup profile for saved primaryThemeColor
+    // 2. Fetch organization setup profile for branding (color/logo/name)
     getSetupProfile()
       .then((res) => {
         if (!isMounted) return;
-        if (res?.data?.primaryThemeColor) {
-          const color = normalizeHex(res.data.primaryThemeColor);
+        const data = res?.data || {};
+        if (data.primaryThemeColor) {
+          const color = normalizeHex(data.primaryThemeColor);
           setPrimaryColorState((prev) => (prev === color ? prev : color));
           localStorage.setItem("primaryThemeColor", color);
           applyPrimaryColorToDOM(color);
+        }
+        if (data.schoolLogo !== undefined) {
+          const logo = data.schoolLogo || "";
+          setSchoolLogoState(logo);
+          try {
+            if (logo) localStorage.setItem("schoolLogo", logo);
+            else localStorage.removeItem("schoolLogo");
+          } catch (e) {}
+        }
+        if (data.schoolName !== undefined) {
+          const name = data.schoolName || "";
+          setSchoolNameState(name);
+          try {
+            if (name) localStorage.setItem("schoolName", name);
+            else localStorage.removeItem("schoolName");
+          } catch (e) {}
         }
       })
       .catch(() => {
@@ -230,6 +286,9 @@ export const ThemeProvider = ({ children }) => {
         setPrimaryColor,
         applyPrimaryColor: applyPrimaryColorToDOM,
         colorPresets: THEME_COLOR_PRESETS,
+        schoolLogo,
+        schoolName,
+        setSchoolBranding,
       }}
     >
       {children}

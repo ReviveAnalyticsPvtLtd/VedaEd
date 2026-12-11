@@ -1217,7 +1217,30 @@ exports.getTimetableEntries = async (req, res) => {
 
   try {
     const { classId, sectionId, teacherId } = req.query;
+    const isTeacher = Boolean(req.user && req.user.role === "teacher");
     let filter = {};
+    
+    const getTeacherVisibleHeaderIds = async () => {
+      const ownedYears = await AcademicYear.find({ schoolId })
+        .select("_id")
+        .lean();
+
+      const publishedHeaders = await TimetableHeader.find({
+        schoolId,
+        status: "PUBLISHED",
+        $or: [
+          { academicYear: { $exists: false } },
+          { academicYear: null },
+          { academicYear: { $in: ownedYears.map((year) => year._id) } },
+        ],
+      })
+        .select("_id")
+        .lean();
+
+      // No published headers -> `$in: []` yields an empty result rather than
+      // falling back to all entries.
+      return publishedHeaders.map((header) => header._id);
+    };
 
     // Teacher timetable
     if (teacherId) {
@@ -1230,6 +1253,10 @@ exports.getTimetableEntries = async (req, res) => {
       }
 
       filter.teacher = teacherId;
+
+      if (isTeacher) {
+        filter.timetableHeader = { $in: await getTeacherVisibleHeaderIds() };
+      }
     } else if (req.user && req.user.role === "student") {
       // Fetch the student's class and section
       const student = await Student.findOne({
@@ -1281,6 +1308,13 @@ exports.getTimetableEntries = async (req, res) => {
 
       filter.class = classId;
       filter.section = sectionId;
+
+      // The teacher class tab loads entries by class/section rather than by
+      // teacher. Apply the same published-header rule so drafts and orphaned
+      // academic-year headers cannot leak through that route.
+      if (isTeacher) {
+        filter.timetableHeader = { $in: await getTeacherVisibleHeaderIds() };
+      }
     }
 
     // Restrict results to this school's classes and sections
