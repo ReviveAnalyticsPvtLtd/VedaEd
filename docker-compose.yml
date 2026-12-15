@@ -1,0 +1,84 @@
+services:
+  backend:
+    build:
+      context: ./veda-backend
+      dockerfile: Dockerfile
+    container_name: veda-backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-5000}:5000"
+    env_file:
+      - path: ./veda-backend/.env
+        required: false
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "5000"
+    volumes:
+      - veda_uploads:/app/public/uploads
+    networks:
+      - veda-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./veda-frontend
+      dockerfile: Dockerfile
+      args:
+        REACT_APP_SERVER_URL: ${REACT_APP_SERVER_URL:-http://localhost:5000}
+        REACT_APP_API_URL: ${REACT_APP_API_URL:-http://localhost:5000/api}
+        REACT_APP_GOOGLE_CLIENT_ID: ${REACT_APP_GOOGLE_CLIENT_ID:-}
+        PUBLIC_URL: ${PUBLIC_URL:-}
+    container_name: veda-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - veda-network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Optional local MongoDB service (use `docker compose --profile local-db up`)
+  # By default, VedaEd connects to the external MongoDB configured in veda-backend/.env
+  mongo:
+    image: mongo:7
+    profiles: ["local-db"]
+    container_name: veda-mongo
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - veda_mongo_data:/data/db
+    networks:
+      - veda-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  veda_uploads:
+  veda_mongo_data:
+
+networks:
+  veda-network:
+    driver: bridge

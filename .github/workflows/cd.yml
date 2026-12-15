@@ -1,0 +1,138 @@
+name: Production Deployment (Manual / Guarded)
+
+# Guarded against duplicate deployments:
+# Vercel (veda-frontend/vercel.json) and Railway typically auto-deploy from GitHub pushes to `main`.
+# This workflow runs ONLY via manual dispatch and requires explicit repository variables + secrets
+# so it never double-deploys alongside native GitHub integrations.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Component to deploy"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - frontend
+          - backend
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-frontend:
+    name: Deploy Frontend to Vercel
+    runs-on: ubuntu-latest
+    environment: production
+    if: >-
+      (inputs.target == 'all' || inputs.target == 'frontend') &&
+      vars.ENABLE_CD_FRONTEND == 'true'
+    defaults:
+      run:
+        working-directory: veda-frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required Vercel secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Missing VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: veda-frontend/package-lock.json
+
+      - name: Install dependencies & run verification
+        env:
+          CI: "true"
+        run: |
+          npm ci
+          npx eslint src --quiet
+          npm test -- --watchAll=false
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel environment & build production bundle
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          CI: "false"
+        run: |
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy prebuilt bundle to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  deploy-backend:
+    name: Deploy Backend to Railway
+    runs-on: ubuntu-latest
+    environment: production
+    if: >-
+      (inputs.target == 'all' || inputs.target == 'backend') &&
+      vars.ENABLE_CD_BACKEND == 'true'
+    defaults:
+      run:
+        working-directory: veda-backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required Railway secrets
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ] || [ -z "$RAILWAY_SERVICE" ]; then
+            echo "Missing RAILWAY_TOKEN or RAILWAY_SERVICE secret."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: veda-backend/package-lock.json
+
+      - name: Install dependencies & run backend tests
+        env:
+          NODE_ENV: test
+          JWT_SECRET: cd-verify-jwt-secret
+        run: |
+          npm ci
+          find src -name "*.js" -print0 | xargs -0 -n 1 node --check
+          npm test
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli
+
+      - name: Deploy backend service to Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
+        run: railway up --service "$RAILWAY_SERVICE" --detach

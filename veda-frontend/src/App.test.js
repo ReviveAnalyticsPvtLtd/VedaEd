@@ -1,8 +1,24 @@
-import { render, screen } from '@testing-library/react';
-import App from './App';
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import App from "./App";
 
-test('renders learn react link', () => {
-  render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+jest.mock("./access/AuthProvider", () => ({
+  useAuth: () => ({
+    authReady: true,
+    user: null,
+    role: null,
+    refreshSession: jest.fn(),
+    logout: jest.fn(),
+  }),
+}));
+
+test("renders restricted access route and assistant trigger", () => {
+  render(
+    <MemoryRouter initialEntries={["/unauthorized"]}>
+      <App />
+    </MemoryRouter>
+  );
+
+  expect(screen.getByText(/access restricted/i)).toBeInTheDocument();
+  expect(screen.getByTitle(/open veda assistant/i)).toBeInTheDocument();
 });

@@ -877,18 +877,13 @@ test("Resolves Issues 02, 03, 05, 06, 07, and 08 end-to-end across schools and r
   assert.equal(liveEntitlementsRes.data.schoolEntitlements.sis, true);
   assert.equal(liveEntitlementsRes.data.schoolEntitlements.communication, false);
 
-  // Token rotation: old refreshToken is revoked, old access token session is replaced, new access token works
+  // Token rotation: old refreshToken is revoked, active session stays valid across refresh, new access token works
   const reusedRefreshRes = await apiJson("/api/auth/refresh", {
     method: "POST",
     body: { refreshToken: studentALogin.data.refreshToken },
   });
   assert.equal(reusedRefreshRes.status, 401);
   assert.equal(reusedRefreshRes.data.code, "REVOKED_REFRESH_TOKEN");
-
-  const oldTokenBlocked = await apiJson(`/api/students/${studentADoc._id}`, {
-    token: studentALogin.data.token,
-  });
-  assert.equal(oldTokenBlocked.status, 401);
 
   const rotatedTokenAllowed = await apiJson(`/api/students/${studentADoc._id}`, {
     token: refreshRes.data.token,
@@ -913,4 +908,49 @@ test("Resolves Issues 02, 03, 05, 06, 07, and 08 end-to-end across schools and r
     body: { refreshToken: refreshRes.data.refreshToken },
   });
   assert.equal(postLogoutRefresh.status, 401);
+
+  // New login replaces activeSession.sessionId and blocks previous session's access token
+  const firstSession = await apiJson("/api/auth/login", {
+    method: "POST",
+    body: { email: "student.alpha@veda.com", password: "password123", role: "student" },
+  });
+  assert.equal(firstSession.status, 200);
+
+  const secondSession = await apiJson("/api/auth/login", {
+    method: "POST",
+    body: { email: "student.alpha@veda.com", password: "password123", role: "student" },
+  });
+  assert.equal(secondSession.status, 200);
+
+  const replacedTokenBlocked = await apiJson(`/api/students/${studentADoc._id}`, {
+    token: firstSession.data.token,
+  });
+  assert.equal(replacedTokenBlocked.status, 401);
+  assert.equal(replacedTokenBlocked.data.code, "SESSION_REPLACED");
+
+  // Lightweight health check returns 200 without leaking secrets or DB details
+  const healthRes = await apiJson("/health");
+  assert.equal(healthRes.status, 200);
+  assert.deepEqual(healthRes.data, { status: "ok" });
+
+  // Static uploads serving: existing file returns 200; missing file returns 404 JSON
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const uploadsDir = path.resolve(__dirname, "../public/uploads");
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  const testUploadName = `test-upload-${Date.now()}.txt`;
+  const testUploadPath = path.join(uploadsDir, testUploadName);
+  fs.writeFileSync(testUploadPath, "veda-static-upload-ok", "utf8");
+  try {
+    const staticOk = await fetch(`${baseUrl}/uploads/${testUploadName}`);
+    assert.equal(staticOk.status, 200);
+    assert.equal(await staticOk.text(), "veda-static-upload-ok");
+
+    const staticMissing = await apiJson(`/uploads/missing-${testUploadName}`);
+    assert.equal(staticMissing.status, 404);
+    assert.equal(staticMissing.data.success, false);
+    assert.match(staticMissing.data.message, /Uploaded file not found/);
+  } finally {
+    if (fs.existsSync(testUploadPath)) fs.unlinkSync(testUploadPath);
+  }
 });
