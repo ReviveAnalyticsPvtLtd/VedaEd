@@ -6,6 +6,7 @@ import ChatWidget from "./components/Chatbot/ChatWidget";
 import PageNotFound from "./components/PageNotFound";
 import Unauthorized from "./components/Unauthorized";
 import ModuleAccessGuard from "./access/ModuleAccessGuard";
+import VendorApp from "./vendor/app/VendorApp";
 
 
 // Layouts
@@ -1649,6 +1650,9 @@ function App() {
       </Route>
 
       <Route path="/admission-enquiry" element={<AdmissionEnquiryPage />} />
+
+        {/* VMS (Vendor Management System) - UI-first */}
+        <Route path="/vendor/*" element={<VendorApp />} />
     </Routes>
     <ChatWidget />
     </>

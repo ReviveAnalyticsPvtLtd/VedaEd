@@ -5,6 +5,7 @@ import {
   FiArrowRight,
   FiCheckCircle,
   FiChevronDown,
+  FiExternalLink,
   FiEye,
   FiEyeOff,
   FiGlobe,
@@ -182,6 +183,11 @@ export default function PortalLogin({
                    bg-gradient-to-br from-indigo-700 via-blue-600 to-purple-700
                    text-white"
       >
+        <img
+          src={`${process.env.PUBLIC_URL}/VedaSchool-dark-theme.svg`}
+          alt="VedaSchool logo"
+          className="mb-6 w-[400px] max-w-full"
+        />
         <h1 className="text-4xl font-extrabold mb-4">VedaSchool</h1>
 
         <p className="text-lg text-indigo-100 mb-8 max-w-md">{brandDescription}</p>
@@ -198,6 +204,14 @@ export default function PortalLogin({
         <div className="mt-12 text-sm text-indigo-200">
           © {new Date().getFullYear()} VedaSchool
         </div>
+
+        <Link
+          to="/vendor"
+          className="mt-7 inline-flex w-fit items-center gap-2 text-base font-semibold text-white underline underline-offset-4 transition-opacity duration-150 hover:text-indigo-100"
+        >
+          VedaAdmin
+          <FiExternalLink className="text-[14px]" aria-hidden="true" />
+        </Link>
       </div>
 
       {/* ================= RIGHT LOGIN ================= */}

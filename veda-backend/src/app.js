@@ -11,7 +11,7 @@ const cookieParser = require('cookie-parser');
 const path = require('path');
 
 const authRouter = require('./routes/authRoutes');
-// const vendorRoutes = require('./routes/vendorRoutes');
+const vendorRoutes = require('./modules/vendor/vendorRoutes');
 const dashboardRoutes = require('./modules/dashboard/dashboardRoutes');
 const studentRoutes = require("./modules/student/studentRoutes");
 const staffRoutes = require("./modules/staff/staffRoutes");
@@ -94,6 +94,9 @@ app.use("/api/activities", require("./modules/activity/activityRoutes"));
 app.use("/api/visitor-book", require("./modules/receptionist/visitorBookRoutes"));
 app.use("/api/front-office-setup", require("./modules/receptionist/frontOfficeSetupRoutes"));
 app.use("/api/calendar", require("./modules/calendar/calendarRoutes"));
+
+// Public vendor/VMS (read-only). Must be protected before sensitive data is introduced.
+app.use('/api/vendor', vendorRoutes);
 app.use("/api/gradebook", require("./modules/gradebook/gradebookRoutes"));
 app.use("/api/transport", require("./modules/transport/transportRoutes"));
 app.use("/api/institution", require("./modules/institution/institutionRoutes"));
