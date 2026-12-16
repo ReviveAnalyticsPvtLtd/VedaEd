@@ -1,12 +1,16 @@
+const path = require('path');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-require('dotenv').config();
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const User = require('../src/models/User');
 const Role = require('../src/models/Role');
 
 async function seedTestSuperAdmins() {
-  const dbUri = process.env.db_Connect_String || process.env.MONGODB_URI || 'mongodb+srv://backend_user:1234567%40Revive@cluster0.4fuvc7q.mongodb.net/veda-sms';
+  const dbUri = process.env.db_Connect_String || process.env.MONGODB_URI || process.env.MONGO_URI;
+  if (!dbUri) {
+    throw new Error('Missing db_Connect_String, MONGODB_URI, or MONGO_URI environment variable.');
+  }
   await mongoose.connect(dbUri);
 
   const superadminRole = await Role.findOne({ name: 'superadmin' });

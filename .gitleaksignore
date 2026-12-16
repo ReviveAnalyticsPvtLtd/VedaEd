@@ -1,0 +1,4 @@
+# Narrowly scoped false-positive allowlist for historical Git commits only.
+# Commit 3a35546 introduced a 63-hex-char dummy unit-test fixture in inviteHelpers.test.js:67
+# (replaced with "prod_token_configured" in HEAD). Do not add real credentials here.
+3a35546dd0d36586df3f1f2b24fd0ba139351078:veda-backend/test/inviteHelpers.test.js:generic-api-key:67
