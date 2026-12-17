@@ -208,12 +208,12 @@ const validateAndAllocateForStaff = async ({
   const rows = await buildRowsForAllocation(staffId, cycle, policy, holidayKeys, excludeLeaveId);
   const withNew = syntheticNewRow
     ? rows.concat([
-        {
-          id: syntheticNewRow.tempId,
-          applyDate: syntheticNewRow.applyDate,
-          effectiveDays: effective,
-        },
-      ])
+      {
+        id: syntheticNewRow.tempId,
+        applyDate: syntheticNewRow.applyDate,
+        effectiveDays: effective,
+      },
+    ])
     : rows;
 
   const sorted = sortLeavesByApplyDate(withNew);
@@ -996,18 +996,50 @@ const rolePrefixes = {
   staff: "STF" // fallback
 };
 
+const computeMaxStaffSequence = async (yearPrefix) => {
+  const yearRegex = new RegExp(`^${yearPrefix}\\d+$`);
+  // personalInfo.staffId is globally unique on the Staff collection, so scan across all schools.
+  const existingYearStaff = await Staff.find({
+    "personalInfo.staffId": { $regex: yearRegex },
+  })
+    .select("personalInfo.staffId")
+    .lean();
+
+  return existingYearStaff.reduce((max, staff) => {
+    const value = staff?.personalInfo?.staffId || "";
+    const sequencePart = value.split("-")[2];
+    const parsed = Number(sequencePart);
+    return Number.isInteger(parsed) ? Math.max(max, parsed) : max;
+  }, 0);
+};
+
 const generateStaffId = async (schoolId) => {
   const currentYear = new Date().getFullYear();
   const yearPrefix = `TCH-${currentYear}-`;
   await ensureYearCounterInitialized(currentYear, yearPrefix, schoolId);
 
-  const counterDoc = await StaffIdCounter.findOneAndUpdate(
+  let counterDoc = await StaffIdCounter.findOneAndUpdate(
     { year: currentYear },
     { $inc: { sequence: 1 } },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   );
-  const paddedSequence = String(counterDoc.sequence).padStart(3, "0");
-  return `TCH-${currentYear}-${paddedSequence}`;
+  let candidate = `TCH-${currentYear}-${String(counterDoc.sequence).padStart(3, "0")}`;
+
+  if (await Staff.exists({ "personalInfo.staffId": candidate })) {
+    const maxExistingSequence = await computeMaxStaffSequence(yearPrefix);
+    await StaffIdCounter.updateMany(
+      { year: currentYear },
+      { $max: { sequence: maxExistingSequence } }
+    );
+    counterDoc = await StaffIdCounter.findOneAndUpdate(
+      { year: currentYear },
+      { $inc: { sequence: 1 } },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+    candidate = `TCH-${currentYear}-${String(counterDoc.sequence).padStart(3, "0")}`;
+  }
+
+  return candidate;
 };
 
 exports.generateStaffId = generateStaffId;
@@ -1016,20 +1048,7 @@ const ensureYearCounterInitialized = async (currentYear, yearPrefix, schoolId) =
   const hasCounter = await StaffIdCounter.exists({ year: currentYear });
   if (hasCounter) return;
 
-  const yearRegex = new RegExp(`^${yearPrefix}\\d+$`);
-  const existingYearStaff = await Staff.find({
-    "personalInfo.staffId": { $regex: yearRegex },
-    schoolId,
-  })
-    .select("personalInfo.staffId")
-    .lean();
-
-  const maxExistingSequence = existingYearStaff.reduce((max, staff) => {
-    const value = staff?.personalInfo?.staffId || "";
-    const sequencePart = value.split("-")[2];
-    const parsed = Number(sequencePart);
-    return Number.isInteger(parsed) ? Math.max(max, parsed) : max;
-  }, 0);
+  const maxExistingSequence = await computeMaxStaffSequence(yearPrefix);
 
   await StaffIdCounter.findOneAndUpdate(
     { year: currentYear },
@@ -1150,7 +1169,7 @@ exports.createStaff = async (req, res) => {
         });
         console.log("Auth User created for staff");
       } catch (authErr) {
-        await Staff.findByIdAndDelete(newStaff._id).catch(() => {});
+        await Staff.findByIdAndDelete(newStaff._id).catch(() => { });
         if (authErr.code === 11000) {
           return res.status(409).json({
             success: false,
@@ -1349,7 +1368,7 @@ exports.updateStaff = async (req, res) => {
         password: unhashedPassword || updatedStaff.personalInfo.password
       }
     };
-    
+
     res.status(200).json({ success: true, message: "Staff updated successfully", staff: responseData });
 
     // Sync Auth User
@@ -1552,12 +1571,12 @@ exports.getTeacherDashboardStats = async (req, res) => {
         Student.countDocuments(
           classSectionPairs.length
             ? {
-                schoolId,
-                $or: classSectionPairs.map((p) => ({
-                  "personalInfo.class": p.class,
-                  "personalInfo.section": p.section,
-                })),
-              }
+              schoolId,
+              $or: classSectionPairs.map((p) => ({
+                "personalInfo.class": p.class,
+                "personalInfo.section": p.section,
+              })),
+            }
             : { _id: null }
         ),
         // CalendarEvent is school-owned. Both counts are scoped by the
@@ -1602,14 +1621,14 @@ exports.getTeacherDashboardStats = async (req, res) => {
 
     const attendanceRecords = classSectionPairs.length
       ? await Attendance.find({
-          date: { $gte: weekStart, $lt: weekEnd },
-          $or: classSectionPairs.map((p) => ({
-            class: p.class,
-            section: p.section,
-          })),
-        })
-          .select("date status")
-          .lean()
+        date: { $gte: weekStart, $lt: weekEnd },
+        $or: classSectionPairs.map((p) => ({
+          class: p.class,
+          section: p.section,
+        })),
+      })
+        .select("date status")
+        .lean()
       : [];
 
     const isAttended = (r) => r.status === "Present" || r.status === "Late";
@@ -1731,7 +1750,8 @@ exports.importStaff = async (req, res) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
-    const staffData = req.body;
+    const rawData = req.body;
+    const staffData = Array.isArray(rawData) ? rawData : (rawData?.staff || []);
 
     if (!staffData || !Array.isArray(staffData) || staffData.length === 0) {
       return res.status(400).json({
@@ -1744,20 +1764,55 @@ exports.importStaff = async (req, res) => {
     const Role = require('../../models/Role');
 
     const getVal = (row, keys) => {
+      if (!row || typeof row !== "object") return "";
       for (const k of keys) {
-        if (row[k] !== undefined && row[k] !== null) return String(row[k]).trim();
+        if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== "") {
+          return String(row[k]).trim();
+        }
+      }
+      const rowKeyMap = {};
+      for (const rk of Object.keys(row)) {
+        const norm = rk.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!rowKeyMap[norm]) rowKeyMap[norm] = rk;
+      }
+      for (const k of keys) {
+        const normK = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (rowKeyMap[normK]) {
+          const actualKey = rowKeyMap[normK];
+          if (row[actualKey] !== undefined && row[actualKey] !== null && String(row[actualKey]).trim() !== "") {
+            return String(row[actualKey]).trim();
+          }
+        }
+      }
+      if (row.personalInfo && typeof row.personalInfo === "object") {
+        for (const k of keys) {
+          if (row.personalInfo[k] !== undefined && row.personalInfo[k] !== null && String(row.personalInfo[k]).trim() !== "") {
+            return String(row.personalInfo[k]).trim();
+          }
+        }
       }
       return "";
     };
 
+    const STAFF_ROLE_MAP = {
+      teacher: "Teacher",
+      principal: "Principal",
+      accountant: "Accountant",
+      admin: "Admin",
+      hr: "HR",
+      other: "Other",
+    };
+
+    const seenEmailsInBatch = new Set();
+
     for (const sData of staffData) {
       try {
-        const name = getVal(sData, ["Name", "name", "Staff Name", "Full Name", "StaffName"]);
+        const name = getVal(sData, ["Name", "name", "Staff Name", "Full Name", "StaffName", "staff_name"]);
         const email = normalizeEmail(
-          getVal(sData, ["Email", "email", "Email ID", "Email Address", "Contact Email", "ContactEmail"])
+          getVal(sData, ["Email", "email", "Email ID", "Email Address", "Contact Email", "ContactEmail", "email_id"])
         );
-        const rawRole = getVal(sData, ["Role", "role", "Designation", "Staff Role"]);
-        const department = getVal(sData, ["Department", "department", "Dept"]) || "General";
+        const rawRole = getVal(sData, ["Role", "role", "Designation", "Staff Role", "staff_role"]);
+        const department = getVal(sData, ["Department", "department", "Dept", "dept"]) || "General";
 
         if (!name || !email) {
           console.warn(`Import Staff failed: missing name/email for row:`, sData);
@@ -1765,7 +1820,14 @@ exports.importStaff = async (req, res) => {
           continue;
         }
 
-        const role = rawRole ? (rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase()) : "Other";
+        if (seenEmailsInBatch.has(email)) {
+          results.skipped.push({ name, reason: "Duplicate email in import file" });
+          continue;
+        }
+        seenEmailsInBatch.add(email);
+
+        const roleKey = rawRole ? rawRole.trim().toLowerCase() : "";
+        const role = STAFF_ROLE_MAP[roleKey] || "Other";
 
         const existing = await Staff.findOne({
           "personalInfo.email": emailCaseInsensitiveRegex(email),
@@ -1777,28 +1839,83 @@ exports.importStaff = async (req, res) => {
         }
 
         const existingAuthUser = await findExistingUserForEmail(User, email);
-        if (existingAuthUser) {
+        if (
+          existingAuthUser &&
+          existingAuthUser.schoolId &&
+          String(existingAuthUser.schoolId) === String(schoolId)
+        ) {
           results.errors.push({
             name,
-            reason: `Email "${email}" is already registered to another user account`,
+            reason: `Email "${email}" is already registered to another user account in this school`,
           });
           continue;
         }
+        const sanitizeLoginPart = (v) =>
+          String(v == null ? "" : v)
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+        const useSyntheticAuthEmail = Boolean(existingAuthUser);
 
-        const staffId = await generateStaffId(schoolId);
-        const username = `${role}_${staffId}`;
-        const password = getVal(sData, ["Password", "password", "Pass"]) || "default123";
+        const password = getVal(sData, ["Password", "password", "Pass", "pass"]) || "default123";
+        const rawStatus = getVal(sData, ["Status", "status"]);
+        const status = rawStatus && rawStatus.toLowerCase().includes("leave") ? "On Leave" : "Active";
 
-        const staffDoc = await Staff.create({
-          personalInfo: {
-            name, staffId, username,
-            role: ["Teacher", "Principal", "Accountant", "Admin", "HR", "Other"].includes(role) ? role : "Other",
-            department, email, password,
-          },
-          status: getVal(sData, ["Status", "status"]) || "Active",
-          schoolId,
-          classesAssigned: getVal(sData, ["Assigned Classes", "assignedClasses", "Classes"]) ? getVal(sData, ["Assigned Classes", "assignedClasses", "Classes"]).split(",").map(c => c.trim()) : [],
-        });
+        const rawGender = getVal(sData, ["Gender", "gender"]);
+        let gender;
+        if (rawGender) {
+          if (/^f/i.test(rawGender)) gender = "Female";
+          else if (/^m/i.test(rawGender)) gender = "Male";
+          else if (/^o/i.test(rawGender)) gender = "Other";
+        }
+
+        const mobileNumber = getVal(sData, ["Phone", "phone", "Mobile", "Mobile Number", "Contact", "Contact Number", "mobileNumber"]);
+        const qualification = getVal(sData, ["Qualification", "qualification"]);
+        const rawExperience = getVal(sData, ["Experience", "experience"]);
+        const experience = rawExperience && !Number.isNaN(Number(rawExperience)) ? Number(rawExperience) : undefined;
+        const address = getVal(sData, ["Address", "address"]);
+        const salary = getVal(sData, ["Salary", "salary"]);
+        const assignedRaw = getVal(sData, ["Assigned Classes", "assignedClasses", "Classes", "classes"]);
+        const classesAssigned = assignedRaw ? assignedRaw.split(",").map((c) => c.trim()).filter(Boolean) : [];
+
+        let staffId = await generateStaffId(schoolId);
+        let username = `${role}_${staffId}`;
+        let staffDoc = null;
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const personalInfoPayload = {
+              name,
+              staffId,
+              username,
+              role,
+              department,
+              email,
+              password,
+              ...(gender ? { gender } : {}),
+              ...(mobileNumber ? { mobileNumber } : {}),
+              ...(address ? { address } : {}),
+            };
+            staffDoc = await Staff.create({
+              personalInfo: personalInfoPayload,
+              status,
+              schoolId,
+              classesAssigned,
+              ...(qualification ? { qualification } : {}),
+              ...(experience !== undefined ? { experience } : {}),
+              ...(salary ? { salaryDetails: { salary } } : {}),
+            });
+            break;
+          } catch (createErr) {
+            if (createErr?.code === 11000 && attempt < 2) {
+              staffId = await generateStaffId(schoolId);
+              username = `${role}_${staffId}_${attempt + 1}`;
+              continue;
+            }
+            throw createErr;
+          }
+        }
 
         try {
           let roleName = "staff";
@@ -1808,14 +1925,29 @@ exports.importStaff = async (req, res) => {
 
           const roleDoc = await Role.findOne({ name: roleName });
           if (roleDoc) {
-            await User.create({
-              name, email: email || username, password,
-              roleId: roleDoc._id, refId: staffDoc._id, schoolId, status: 'active'
-            });
+            const syntheticStaffLoginEmail = `staff-${sanitizeLoginPart(schoolId)}-${sanitizeLoginPart(staffId)}@staffs.invalid`;
+            const authEmail = useSyntheticAuthEmail
+              ? syntheticStaffLoginEmail
+              : (email || username);
+            try {
+              await User.create({
+                name, email: authEmail, password,
+                roleId: roleDoc._id, refId: staffDoc._id, schoolId, status: 'active'
+              });
+            } catch (dupAuthErr) {
+              if (dupAuthErr?.code === 11000 && authEmail !== syntheticStaffLoginEmail) {
+                await User.create({
+                  name, email: syntheticStaffLoginEmail, password,
+                  roleId: roleDoc._id, refId: staffDoc._id, schoolId, status: 'active'
+                });
+              } else {
+                throw dupAuthErr;
+              }
+            }
           }
           results.imported.push({ _id: staffDoc._id, name, staffId });
         } catch (e) {
-          await Staff.findByIdAndDelete(staffDoc._id).catch(() => {});
+          await Staff.findByIdAndDelete(staffDoc._id).catch(() => { });
           console.warn(`Auth creation fail for ${name}:`, e.message);
           results.errors.push({
             name,
@@ -1827,7 +1959,7 @@ exports.importStaff = async (req, res) => {
         }
       } catch (rowErr) {
         console.error(`Error processing staff row:`, rowErr.message);
-        results.errors.push({ name: sData.Name || sData.name || "Unknown", reason: rowErr.message });
+        results.errors.push({ name: getVal(sData, ["Name", "name", "Staff Name"]) || "Unknown", reason: rowErr.message });
       }
     }
 

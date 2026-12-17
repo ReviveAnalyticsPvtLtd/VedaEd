@@ -63,8 +63,8 @@ test("local development falls back to http://localhost:3000 when FRONTEND_URL is
 test("production uses FRONTEND_URL when configured to https://veda-ed.vercel.app", () => {
   withEnv({ FRONTEND_URL: "https://veda-ed.vercel.app/", NODE_ENV: "production" }, () => {
     assert.equal(
-      buildAcceptUrl("2708712f0bb4371fd42672379b5762e66ac75fd623c66fd19201e0f27c612f79"),
-      "https://veda-ed.vercel.app/accept-invitation?token=2708712f0bb4371fd42672379b5762e66ac75fd623c66fd19201e0f27c612f79"
+      buildAcceptUrl("prod_token_configured"),
+      "https://veda-ed.vercel.app/accept-invitation?token=prod_token_configured"
     );
   });
 });

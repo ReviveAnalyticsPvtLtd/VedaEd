@@ -2,15 +2,18 @@ const express = require("express");
 const router = express.Router();
 const controller = require("./admissionApplicationController");
 const multer = require("multer");
+const fs = require("fs");
 const path = require("path");
+
+const uploadsDir = path.resolve(__dirname, "../../../public/uploads");
+if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+}
 
 // Configure Multer for file uploads
 const storage = multer.diskStorage({
     destination: function (req, file, cb) {
-        // Ensure this directory exists or 'uploads/' exists
-        // The main app.js serves /uploads from ../public/uploads
-        // We should probably use that path
-        cb(null, path.join(__dirname, "../../../public/uploads"));
+        cb(null, uploadsDir);
     },
     filename: function (req, file, cb) {
         const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);

@@ -8,6 +8,7 @@ app.use((req, res, next) => {
 
 const cors = require("cors");
 const cookieParser = require('cookie-parser');
+const fs = require('fs');
 const path = require('path');
 
 const authRouter = require('./routes/authRoutes');
@@ -59,8 +60,23 @@ app.use(express.json({ limit: "50mb" }));
 app.use(cookieParser());
 
 app.use(express.urlencoded({ extended: false, limit: "50mb" }));
-app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
 
+const uploadsDir = path.resolve(__dirname, "../public/uploads");
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+app.use("/uploads", express.static(uploadsDir));
+app.use("/uploads", (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Uploaded file not found: ${req.method} /uploads${req.url}`,
+  });
+});
+
+// Lightweight container & platform health check (no secrets or DB details exposed)
+app.get("/health", (req, res) => {
+  res.status(200).json({ status: "ok" });
+});
 
 app.use("/api/auth", authRouter);
 app.use("/api/dashboard", dashboardRoutes);

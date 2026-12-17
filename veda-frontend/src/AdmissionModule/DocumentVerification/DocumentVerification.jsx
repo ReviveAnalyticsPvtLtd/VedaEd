@@ -20,6 +20,28 @@ import HelpInfo from "../../components/HelpInfo";
 import Pagination from "../../components/common/Pagination";
 import CustomSelect from "../../components/common/CustomSelect";
 
+const buildDocumentFileUrl = (rawPath) => {
+  const normalized = String(rawPath || "").replace(/\\/g, "/").trim(); // Normalize windows slashes
+  if (!normalized) return "";
+  if (/^https?:\/\//i.test(normalized)) return encodeURI(normalized);
+
+  const serverUrl = (config.SERVER_URL || "").replace(/\/+$/, "");
+
+  if (normalized.includes("public/uploads/")) {
+    const trimmed = normalized.split("public/uploads/")[1]?.replace(/^\/+/, "") || "";
+    return trimmed ? `${serverUrl}/uploads/${encodeURI(trimmed)}` : "";
+  }
+  if (normalized.startsWith("/uploads/")) {
+    return `${serverUrl}${encodeURI(normalized)}`;
+  }
+  if (normalized.startsWith("uploads/")) {
+    return `${serverUrl}/${encodeURI(normalized)}`;
+  }
+
+  const filename = normalized.split("/").pop();
+  return filename ? `${serverUrl}/uploads/${encodeURIComponent(filename)}` : "";
+};
+
 // Status Badge Component
 const StatusBadge = ({ status }) => {
   const statusConfig = {
@@ -218,19 +240,7 @@ const paginatedStudents = filteredStudents.slice(
   const handlePreviewDocument = async (doc, studentId) => {
     try {
       if (doc.path) {
-          // Construct URL properly. Assuming backend serves 'uploads' statically
-          // If path is absolute or relative, ensure it maps to http://localhost:5000/uploads/...
-          // The backend saves path like 'public\uploads\file.pdf' or similar. 
-          // We need to normalize it.
-          // For now, let's assume backend serves /uploads.
-          
-          let cleanPath = doc.path.replace(/\\/g, "/"); // Normalize windows slashes
-          // If path contains 'public/uploads', strip it or adjust
-          if (cleanPath.includes("public/")) {
-              cleanPath = cleanPath.split("public/")[1];
-          }
-          
-          const fileUrl = `http://localhost:5000/${cleanPath}`;
+          const fileUrl = buildDocumentFileUrl(doc.path);
           setPreviewDoc({ ...doc, url: fileUrl, studentId });
       }
     } catch (err) {
@@ -299,11 +309,7 @@ const paginatedStudents = filteredStudents.slice(
     if (!doc?.path) return;
 
     try {
-      let cleanPath = doc.path.replace(/\\/g, "/");
-      if (cleanPath.includes("public/")) {
-        cleanPath = cleanPath.split("public/")[1];
-      }
-      const fileUrl = `http://localhost:5000/${cleanPath}`;
+      const fileUrl = buildDocumentFileUrl(doc.path);
 
       const response = await fetch(fileUrl);
       if (!response.ok) {

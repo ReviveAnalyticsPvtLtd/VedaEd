@@ -146,8 +146,7 @@ export default function SuperAdminSidebar({
             ))}
           </div>
         )}
-      </div>
-
+  </div>
       {/* SUPERADMIN PROFILE - ALWAYS VISIBLE */}
       <div className="shrink-0 border-t bg-white p-3">
         <SidebarProfile

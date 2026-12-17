@@ -38,9 +38,21 @@ export default function StudentTimetable() {
         const profileRes = await axios.get(`${config.API_BASE_URL}/students/${user.refId}`, { headers: authHeaders });
         if (profileRes.data && profileRes.data.success) {
           const student = profileRes.data.student;
+          const personal = student.personalInfo || {};
           setClassInfo({
-            className: student.grade || "N/A",
-            section: student.section || "N/A"
+            className:
+              (typeof personal.class === "object"
+                ? personal.class?.name
+                : personal.class) ||
+              student.grade ||
+              personal.classApplied ||
+              "N/A",
+            section:
+              (typeof personal.section === "object"
+                ? personal.section?.name
+                : personal.section) ||
+              student.section ||
+              "N/A"
           });
         }
 

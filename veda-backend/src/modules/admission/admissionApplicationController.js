@@ -348,7 +348,7 @@ exports.uploadApplicationDocument = async (req, res) => {
 
         const docData = {
             name: req.file.originalname,
-            path: req.file.path,
+            path: `/uploads/${req.file.filename}`,
             size: req.file.size,
             fileType: req.file.mimetype,
         };

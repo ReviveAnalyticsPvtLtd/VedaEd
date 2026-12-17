@@ -1,10 +1,15 @@
+const path = require('path');
 const mongoose = require('mongoose');
 const CalendarEvent = require('../src/modules/calendar/calendarModel');
-require('dotenv').config();
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 async function checkEvents() {
     try {
-        await mongoose.connect('mongodb+srv://backend_user:1234567%40Revive@cluster0.4fuvc7q.mongodb.net/veda-sms'); 
+        const dbUri = process.env.db_Connect_String || process.env.MONGODB_URI || process.env.MONGO_URI;
+        if (!dbUri) {
+            throw new Error('Missing db_Connect_String, MONGODB_URI, or MONGO_URI environment variable.');
+        }
+        await mongoose.connect(dbUri);
         const events = await CalendarEvent.find();
         console.log(JSON.stringify(events, null, 2));
         process.exit(0);

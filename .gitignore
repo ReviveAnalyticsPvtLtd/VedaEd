@@ -3,6 +3,8 @@ build/
 dist/
 .env
 .env.*
+!veda-backend/.env.example
+!veda-frontend/.env.example
 *.log
 .DS_Store
 Thumbs.db

@@ -14,6 +14,7 @@ import { getLatestPassportPhotoUrlFromDocs } from "../utils/studentProfileMedia"
 import { toastBannerClassName } from "../utils/toastMessageStyle";
 import Pagination from "../components/common/Pagination";
 import { getStaffProfilePath } from "../utils/navigationHelper";
+import { parseSpreadsheetFile, formatBulkImportMessage } from "../utils/bulkImportHelper";
 
 export default function Staff() {
   const [selectedStaffIds, setSelectedStaffIds] = useState([]);
@@ -181,13 +182,11 @@ export default function Staff() {
   const handleImport = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      const bstr = evt.target.result;
-      const workbook = XLSX.read(bstr, { type: "binary" });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(worksheet);
+    e.target.value = ""; // reset file input
+    setShowOptions(false);
+
+    try {
+      const data = await parseSpreadsheetFile(file);
 
       if (data.length === 0) {
         setSuccessMsg("Import failed ❌: No data found in the spreadsheet.");
@@ -195,35 +194,37 @@ export default function Staff() {
         return;
       }
 
-      try {
-        const res = await api.post(`/staff/import`, data);
-        if (res.data.success) {
-          // Re-fetch staff to show new data
-          const updatedRes = await api.get(`/staff`);
-          if (updatedRes.data.success) {
-            setStaff(updatedRes.data.staff);
-          }
-
-          const { imported = [], skipped = [], errors = [] } = res.data;
-          let msg = `Import complete ✅: ${imported.length} added`;
-          if (skipped.length > 0) msg += `, ${skipped.length} skipped (exists)`;
-          if (errors.length > 0) msg += `, ${errors.length} errors`;
-
-          setSuccessMsg(msg);
-          setTimeout(() => setSuccessMsg(""), 5000);
-        } else {
-          setSuccessMsg(`Import failed ❌: ${res.data.message}`);
-          setTimeout(() => setSuccessMsg(""), 5000);
+      const res = await api.post(`/staff/import`, data, { timeout: 300000 });
+      if (res.data.success) {
+        const updatedRes = await api.get(`/staff`);
+        if (updatedRes.data.success) {
+          setStaff(updatedRes.data.staff);
         }
-      } catch (err) {
-        console.error("Error importing staff:", err);
-        const errMsg = err.response?.data?.message || err.message || "Server error";
-        setSuccessMsg(`Error connecting to server ❌: ${errMsg}`);
+
+        const { imported = [], skipped = [], errors = [] } = res.data;
+        setSuccessMsg(
+          formatBulkImportMessage({
+            imported,
+            skipped,
+            errors,
+            unitLabel: "added",
+          })
+        );
+        setTimeout(() => setSuccessMsg(""), 6000);
+      } else {
+        setSuccessMsg(`Import failed ❌: ${res.data.message}`);
         setTimeout(() => setSuccessMsg(""), 5000);
       }
-    };
-    reader.readAsBinaryString(file);
-    e.target.value = ""; // reset file input
+    } catch (err) {
+      console.error("Error importing staff:", err);
+      const errMsg =
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        err.message ||
+        "Server error";
+      setSuccessMsg(`Import failed ❌: ${errMsg}`);
+      setTimeout(() => setSuccessMsg(""), 6000);
+    }
   };
 
   const handleAddManually = async (e) => {
@@ -511,10 +512,10 @@ export default function Staff() {
       .toLowerCase()
       .includes(searchLogin.toLowerCase())
   );
-useEffect(() => {
-  setCurrentPage(1);
-  setLoginPage(1);
-}, [search]);
+  useEffect(() => {
+    setCurrentPage(1);
+    setLoginPage(1);
+  }, [search]);
 
   // Pagination indexes
   const indexOfLastLogin = loginPage * loginPerPage;

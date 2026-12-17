@@ -4,18 +4,14 @@ const AdmissionApplication = require("../modules/admission/admissionApplicationM
 
 const yearPattern = (year) => new RegExp(`^STD-?${year}-?(\\d+)$`, 'i');
 
-async function ensureCounterInitialized(year) {
-  const existing = await StudentIdCounter.findOne({ year });
-  if (existing) return;
-
+async function computeMaxStudentSeq(year) {
   const pattern = yearPattern(year);
   let maxSeq = 0;
 
-  // We find all records to ensure we get the absolute max sequence
   const students = await Student.find({ "personalInfo.stdId": { $regex: `^STD-?${year}-?` } })
     .select("personalInfo.stdId")
     .lean();
-    
+
   for (const s of students) {
     if (s.personalInfo?.stdId) {
       const match = s.personalInfo.stdId.match(pattern);
@@ -26,7 +22,7 @@ async function ensureCounterInitialized(year) {
   const applications = await AdmissionApplication.find({ "personalInfo.stdId": { $regex: `^STD-?${year}-?` } })
     .select("personalInfo.stdId")
     .lean();
-    
+
   for (const a of applications) {
     if (a.personalInfo?.stdId) {
       const match = a.personalInfo.stdId.match(pattern);
@@ -34,11 +30,29 @@ async function ensureCounterInitialized(year) {
     }
   }
 
+  return maxSeq;
+}
+
+async function ensureCounterInitialized(year) {
+  const existing = await StudentIdCounter.findOne({ year });
+  if (existing) return;
+
+  const maxSeq = await computeMaxStudentSeq(year);
+
   try {
     await StudentIdCounter.create({ year, seq: maxSeq });
   } catch (err) {
     if (err.code !== 11000) throw err;
   }
+}
+
+async function syncStudentIdCounter(year) {
+  const maxSeq = await computeMaxStudentSeq(year);
+  await StudentIdCounter.findOneAndUpdate(
+    { year },
+    { $max: { seq: maxSeq } },
+    { upsert: true }
+  );
 }
 
 /**
@@ -48,16 +62,27 @@ async function ensureCounterInitialized(year) {
 async function generateNextStudentId() {
   const year = new Date().getFullYear();
   await ensureCounterInitialized(year);
-  
+
   // Atomic increment operation ensures no duplicates
-  const doc = await StudentIdCounter.findOneAndUpdate(
+  let doc = await StudentIdCounter.findOneAndUpdate(
     { year },
     { $inc: { seq: 1 } },
     { new: true, upsert: true }
   );
-  
-  const seq = doc.seq;
-  return `STD-${year}-${String(seq).padStart(4, "0")}`;
+
+  let candidate = `STD-${year}-${String(doc.seq).padStart(4, "0")}`;
+  const exists = await Student.exists({ "personalInfo.stdId": candidate });
+  if (exists) {
+    await syncStudentIdCounter(year);
+    doc = await StudentIdCounter.findOneAndUpdate(
+      { year },
+      { $inc: { seq: 1 } },
+      { new: true, upsert: true }
+    );
+    candidate = `STD-${year}-${String(doc.seq).padStart(4, "0")}`;
+  }
+
+  return candidate;
 }
 
 async function peekNextStudentId() {

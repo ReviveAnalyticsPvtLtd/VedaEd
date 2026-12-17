@@ -10,6 +10,7 @@ import { useAccess } from "../access/useAccess";
 import ProfileAvatar from "../components/ProfileAvatar";
 import Pagination from "../components/common/Pagination";
 import { getParentProfilePath } from "../utils/navigationHelper";
+import { parseSpreadsheetFile, formatBulkImportMessage } from "../utils/bulkImportHelper";
 
 function formatDateTime(value) {
   if (value == null || value === "") return "N/A";
@@ -115,14 +116,11 @@ export default function Parents() {
   const handleImport = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    e.target.value = ""; // reset file input
+    setShowOptions(false);
 
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      const bstr = evt.target.result;
-      const workbook = XLSX.read(bstr, { type: "binary" });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(worksheet);
+    try {
+      const data = await parseSpreadsheetFile(file);
 
       if (data.length === 0) {
         setSuccessMsg("Import failed ❌: No data found in the spreadsheet.");
@@ -130,33 +128,31 @@ export default function Parents() {
         return;
       }
 
-      try {
-        const res = await api.post(`/parents/import`, data, { timeout: 300000 });
-        if (res.data.success) {
-          // Re-fetch parents to show new data
-          const updatedRes = await api.get(`/parents`);
-          setParents(updatedRes.data.parents);
+      const res = await api.post(`/parents/import`, data, { timeout: 300000 });
+      if (res.data.success) {
+        const updatedRes = await api.get(`/parents`);
+        setParents(updatedRes.data?.parents || []);
 
-          const { imported = [], skipped = [], errors = [] } = res.data;
-          let msg = `Import complete ✅: ${imported.length} processed`;
-          if (skipped.length > 0) msg += `, ${skipped.length} skipped (already exists)`;
-          if (errors.length > 0) msg += `, ${errors.length} errors`;
-
-          setSuccessMsg(msg);
-          setTimeout(() => setSuccessMsg(""), 6000);
-        } else {
-          setSuccessMsg(`Import failed ❌: ${res.data.message}`);
-          setTimeout(() => setSuccessMsg(""), 5000);
-        }
-      } catch (err) {
-        console.error("Error importing parents:", err);
-        const errMsg = err.response?.data?.message || err.message || "Server error";
-        setSuccessMsg(`Error connecting to server ❌: ${errMsg}`);
+        const { imported = [], skipped = [], errors = [] } = res.data;
+        setSuccessMsg(
+          formatBulkImportMessage({
+            imported,
+            skipped,
+            errors,
+            unitLabel: "processed",
+          })
+        );
+        setTimeout(() => setSuccessMsg(""), 6000);
+      } else {
+        setSuccessMsg(`Import failed ❌: ${res.data.message}`);
         setTimeout(() => setSuccessMsg(""), 5000);
       }
-    };
-    reader.readAsBinaryString(file);
-    e.target.value = ""; // reset file input
+    } catch (err) {
+      console.error("Error importing parents:", err);
+      const errMsg = err.response?.data?.message || err.message || "Server error";
+      setSuccessMsg(`Import failed ❌: ${errMsg}`);
+      setTimeout(() => setSuccessMsg(""), 5000);
+    }
   };
   const handleChange = (e) => {
     const { name, value } = e.target;

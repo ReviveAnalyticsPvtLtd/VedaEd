@@ -1,7 +1,8 @@
 const mongoose = require("mongoose");
 const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
-const MONGO_URI = "mongodb+srv://backend_user:1234567%40Revive@cluster0.4fuvc7q.mongodb.net/veda-sms";
+const MONGO_URI = process.env.db_Connect_String || process.env.MONGODB_URI || process.env.MONGO_URI;
 
 const AdmissionApplication = require(path.join(__dirname, "../src/modules/admission/admissionApplicationModel"));
 const { generateNextStudentId } = require(path.join(__dirname, "../src/utils/studentIdGenerator"));
@@ -9,6 +10,9 @@ const { generateNextParentId } = require(path.join(__dirname, "../src/utils/pare
 
 async function fixMissingIds() {
     try {
+        if (!MONGO_URI) {
+            throw new Error("Missing db_Connect_String, MONGODB_URI, or MONGO_URI environment variable.");
+        }
         await mongoose.connect(MONGO_URI);
         console.log("Connected to MongoDB Atlas");
 
