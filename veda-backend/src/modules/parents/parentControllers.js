@@ -130,7 +130,7 @@ function resolveParentProfilePhoto(rawPath) {
     if (fs.existsSync(diskPath)) {
       return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
     }
-  } catch (_) {}
+  } catch (_) { }
   return "";
 }
 
@@ -483,7 +483,7 @@ exports.createParents = async (req, res) => {
       });
 
       if (modifiedCount !== linkedStudentObjectIds.length) {
-        await Parent.findByIdAndDelete(parent._id).catch(() => {});
+        await Parent.findByIdAndDelete(parent._id).catch(() => { });
         await rollbackStudentLinks({
           schoolId,
           studentIds: linkedStudentObjectIds,
@@ -519,7 +519,7 @@ exports.createParents = async (req, res) => {
           status: 'active'
         });
       } catch (authErr) {
-        await Parent.findByIdAndDelete(parent._id).catch(() => {});
+        await Parent.findByIdAndDelete(parent._id).catch(() => { });
         if (linkedStudentObjectIds.length > 0) {
           await rollbackStudentLinks({
             schoolId,
@@ -634,12 +634,12 @@ exports.getAllParents = async (req, res) => {
       photo: resolveParentProfilePhotoFromParentDoc(parent),
       children: Array.isArray(parent.children) && parent.children.length > 0
         ? parent.children.map(child => {
-            if (!child) return null;
-            if (typeof child === "object") {
-              return { stdId: child.personalInfo?.stdId || child.stdId || "" };
-            }
-            return { stdId: String(child) };
-          }).filter(Boolean)
+          if (!child) return null;
+          if (typeof child === "object") {
+            return { stdId: child.personalInfo?.stdId || child.stdId || "" };
+          }
+          return { stdId: String(child) };
+        }).filter(Boolean)
         : []
     }));
 
@@ -1070,7 +1070,7 @@ exports.deleteParentById = async (req, res) => {
           parent: deletedParent._id,
         },
         { $unset: { parent: "" } }
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     res.status(200).json({
@@ -2006,10 +2006,18 @@ exports.importParents = async (req, res) => {
 
     for (const pData of parentsData) {
       const name = getVal(pData, ["name", "Name", "Parent Name", "Guardian Name", "Full Name", "Father Name", "Mother Name"]);
-      const email = normalizeEmail(
-        getVal(pData, ["email", "Email", "Email ID", "Email Address", "Contact Email"])
-      );
-      const phone = getVal(pData, ["phone", "Phone", "Mobile", "Mobile Number", "Contact", "Phone Number", "Contact Number"]);
+      const rawEmail =
+        getVal(pData, ["email", "Email", "Email ID", "Email Address", "Contact Email"]) ||
+        getParentField(pData, "fatherEmail") ||
+        getParentField(pData, "motherEmail") ||
+        getParentField(pData, "guardianEmail");
+      const email = normalizeEmail(rawEmail);
+      const phone =
+        getVal(pData, ["phone", "Phone", "Mobile", "Mobile Number", "Contact", "Phone Number", "Contact Number"]) ||
+        getParentField(pData, "fatherPhone") ||
+        getParentField(pData, "motherPhone") ||
+        getParentField(pData, "guardianPhone") ||
+        getParentField(pData, "emergencyPhone");
       const studentIdStr = getVal(pData, [
         "linkedStudentId",
         "linkedStudentIds",
@@ -2021,10 +2029,15 @@ exports.importParents = async (req, res) => {
         "StudentId",
         "studentId",
         "Student_ID",
-        "SID"
+        "SID",
+        "Child ID",
+        "Child Student ID"
       ]);
       const linkedStudentIds = studentIdStr
-        ? studentIdStr.split(",").map((id) => id.trim()).filter(Boolean)
+        ? studentIdStr
+            .split(",")
+            .map((id) => id.trim())
+            .filter((id) => id && !["n/a", "na", "-", "none", "null"].includes(id.toLowerCase()))
         : [];
 
       if (!name || !phone) {
@@ -2069,23 +2082,44 @@ exports.importParents = async (req, res) => {
     }
 
     // Step 2: Bulk pre-fetch all students and existing parents & auth users in parallel queries
+    const emailRegexList = Array.from(allEmailsSet).map((e) => emailCaseInsensitiveRegex(e));
+    const phoneList = Array.from(allPhonesSet);
+    const parentOrConditions = [];
+    if (phoneList.length > 0) {
+      parentOrConditions.push(
+        { phone: { $in: phoneList } },
+        { "contactDetails.phone": { $in: phoneList } },
+        { fatherPhone: { $in: phoneList } },
+        { motherPhone: { $in: phoneList } },
+        { "guardian.phone": { $in: phoneList } }
+      );
+    }
+    if (emailRegexList.length > 0) {
+      parentOrConditions.push(
+        { email: { $in: emailRegexList } },
+        { "contactDetails.email": { $in: emailRegexList } },
+        { fatherEmail: { $in: emailRegexList } },
+        { motherEmail: { $in: emailRegexList } },
+        { "guardian.email": { $in: emailRegexList } }
+      );
+    }
+
     const [matchingStudents, existingParents, existingUsers] = await Promise.all([
       allIdentifiersSet.size > 0
         ? findStudentsByIdentifiers(Array.from(allIdentifiersSet), schoolId)
         : Promise.resolve([]),
-      Parent.find({
-        schoolId,
-        $or: [
-          { phone: { $in: Array.from(allPhonesSet) } },
-          ...(allEmailsSet.size > 0 ? [{ email: { $in: Array.from(allEmailsSet) } }] : [])
-        ]
-      }),
-      allEmailsSet.size > 0
+      parentOrConditions.length > 0
+        ? Parent.find({
+          schoolId,
+          $or: parentOrConditions,
+        })
+        : Promise.resolve([]),
+      emailRegexList.length > 0
         ? User.find({
-            email: { $in: Array.from(allEmailsSet).map((e) => emailCaseInsensitiveRegex(e)) },
-          })
-            .select("email")
-            .lean()
+          email: { $in: emailRegexList },
+        })
+          .select("email")
+          .lean()
         : Promise.resolve([]),
     ]);
 
@@ -2113,13 +2147,13 @@ exports.importParents = async (req, res) => {
     const [parentsContainingStudents, parentByCurrentStudentParent] = await Promise.all([
       matchingStudentIds.length > 0
         ? Parent.find({ schoolId, children: { $in: matchingStudentIds } })
-            .select("_id parentId name children")
-            .lean()
+          .select("_id parentId name children")
+          .lean()
         : Promise.resolve([]),
       studentParentIds.length > 0
         ? Parent.find({ schoolId, _id: { $in: studentParentIds } })
-            .select("_id parentId name")
-            .lean()
+          .select("_id parentId name")
+          .lean()
         : Promise.resolve([]),
     ]);
 
@@ -2139,8 +2173,18 @@ exports.importParents = async (req, res) => {
 
     const existingParentMap = new Map();
     for (const ep of existingParents) {
-      if (ep.phone) existingParentMap.set(`phone:${ep.phone}`, ep);
-      if (ep.email) existingParentMap.set(`email:${ep.email.toLowerCase()}`, ep);
+      [ep.phone, ep.contactDetails?.phone, ep.fatherPhone, ep.motherPhone, ep.guardian?.phone]
+        .filter(Boolean)
+        .forEach((p) => {
+          const key = `phone:${String(p).trim()}`;
+          if (!existingParentMap.has(key)) existingParentMap.set(key, ep);
+        });
+      [ep.email, ep.contactDetails?.email, ep.fatherEmail, ep.motherEmail, ep.guardian?.email]
+        .filter(Boolean)
+        .forEach((em) => {
+          const key = `email:${String(em).trim().toLowerCase()}`;
+          if (!existingParentMap.has(key)) existingParentMap.set(key, ep);
+        });
     }
 
     // Step 3: Classify rows into repair vs create vs skip vs error
@@ -2205,9 +2249,8 @@ exports.importParents = async (req, res) => {
 
         results.errors.push({
           name: row.name,
-          reason: `Student ${
-            student?.personalInfo?.stdId || String(conflictStudentId)
-          } is already linked to parent ${parentLabel}${parentName}. One student can have only one parent.`,
+          reason: `Student ${student?.personalInfo?.stdId || String(conflictStudentId)
+            } is already linked to parent ${parentLabel}${parentName}. One student can have only one parent.`,
         });
         continue;
       }
@@ -2221,9 +2264,8 @@ exports.importParents = async (req, res) => {
         const student = studentById.get(String(batchConflictStudentId));
         results.errors.push({
           name: row.name,
-          reason: `Student ${
-            student?.personalInfo?.stdId || String(batchConflictStudentId)
-          } is linked to more than one parent row in this import file.`,
+          reason: `Student ${student?.personalInfo?.stdId || String(batchConflictStudentId)
+            } is linked to more than one parent row in this import file.`,
         });
         continue;
       }
@@ -2439,13 +2481,36 @@ exports.importParents = async (req, res) => {
         return doc;
       });
 
-      const createdParents = await Parent.insertMany(docsToInsert);
+      let createdParents = [];
+      const createdRowIndices = [];
+      try {
+        createdParents = await Parent.insertMany(docsToInsert, { ordered: false });
+        for (let i = 0; i < createdParents.length; i++) {
+          createdRowIndices.push(i);
+        }
+      } catch (insertErr) {
+        // Fallback per-doc creation so one invalid/duplicate row doesn't fail the entire batch
+        createdParents = [];
+        for (let i = 0; i < docsToInsert.length; i++) {
+          try {
+            const single = await Parent.create(docsToInsert[i]);
+            createdParents.push(single);
+            createdRowIndices.push(i);
+          } catch (singleErr) {
+            results.errors.push({
+              name: docsToInsert[i]?.name || "Unknown",
+              reason: singleErr.message || "Failed to save parent",
+            });
+          }
+        }
+      }
 
       // Link students to newly created parents using bulkWrite
       const studentCreateBulkOps = [];
       for (let i = 0; i < createdParents.length; i++) {
         const cp = createdParents[i];
-        const resolvedStudentIds = parentsToCreate[i].resolvedStudentIds;
+        const sourceRow = parentsToCreate[createdRowIndices[i]];
+        const resolvedStudentIds = sourceRow?.resolvedStudentIds || [];
         if (resolvedStudentIds.length > 0) {
           studentCreateBulkOps.push({
             updateMany: {
@@ -2458,16 +2523,16 @@ exports.importParents = async (req, res) => {
             }
           });
         }
-        if (parentsToCreate[i].emergencyContact && parentsToCreate[i].emergencyContact.name && resolvedStudentIds.length > 0) {
+        if (sourceRow?.emergencyContact && sourceRow.emergencyContact.name && resolvedStudentIds.length > 0) {
           studentCreateBulkOps.push({
             updateMany: {
               filter: { _id: { $in: resolvedStudentIds }, schoolId },
               update: {
                 $set: {
                   emergencyContact: {
-                    name: parentsToCreate[i].emergencyContact.name || "",
-                    relation: parentsToCreate[i].emergencyContact.relation || "",
-                    phone: parentsToCreate[i].emergencyContact.phone || ""
+                    name: sourceRow.emergencyContact.name || "",
+                    relation: sourceRow.emergencyContact.relation || "",
+                    phone: sourceRow.emergencyContact.phone || ""
                   }
                 }
               }
@@ -2482,11 +2547,12 @@ exports.importParents = async (req, res) => {
       }
 
       // Create User login accounts with cached bcrypt hashes
-      if (parentRoleDoc) {
+      if (parentRoleDoc && createdParents.length > 0) {
         const usersToInsert = [];
         for (let i = 0; i < createdParents.length; i++) {
           const cp = createdParents[i];
-          const hashedPassword = await hashPasswordCached(parentsToCreate[i].password);
+          const sourceRow = parentsToCreate[createdRowIndices[i]];
+          const hashedPassword = await hashPasswordCached(sourceRow?.password);
           usersToInsert.push({
             name: cp.name,
             email: cp.email,

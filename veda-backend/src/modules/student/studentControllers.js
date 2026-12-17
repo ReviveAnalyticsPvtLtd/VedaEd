@@ -32,6 +32,10 @@ const {
   allocateNextRollNumber,
   validateManualRollNumber,
 } = require("./services/rollNumberService");
+const {
+  normalizeClassName,
+  matchesGrade,
+} = require("../class/services/classAutomationService");
 const UPLOADS_DIR = path.resolve(__dirname, "../../../public/uploads");
 
 /**
@@ -136,6 +140,9 @@ const teacherAssignedToStudent = async (teacherStaffId, studentDoc) => {
 exports.createStudent = async (req, res) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
+  if (typeof Student.ensurePartialAdmissionIndex === "function") {
+    await Student.ensurePartialAdmissionIndex();
+  }
   console.log("req-body", req.body);
   const {
     personalInfo = {},
@@ -298,15 +305,15 @@ exports.createStudent = async (req, res) => {
           reports,
           health,
           ...(emergencyContact &&
-          typeof emergencyContact === "object" &&
-          (emergencyContact.phone || emergencyContact.name || emergencyContact.relation)
+            typeof emergencyContact === "object" &&
+            (emergencyContact.phone || emergencyContact.name || emergencyContact.relation)
             ? {
-                emergencyContact: {
-                  name: emergencyContact.name || "",
-                  relation: emergencyContact.relation || "",
-                  phone: emergencyContact.phone || "",
-                },
-              }
+              emergencyContact: {
+                name: emergencyContact.name || "",
+                relation: emergencyContact.relation || "",
+                phone: emergencyContact.phone || "",
+              },
+            }
             : {}),
           ...(req.body.earlierAcademic && typeof req.body.earlierAcademic === "object"
             ? { earlierAcademic: req.body.earlierAcademic }
@@ -332,32 +339,32 @@ exports.createStudent = async (req, res) => {
             );
             personalInfo.username = username;
 
-    const rawStudentEmail = personalInfo.contactDetails?.email;
-    const normalizedStudentEmail = rawStudentEmail ? normalizeEmail(rawStudentEmail) : "";
-    if (normalizedStudentEmail) {
-      if (!personalInfo.contactDetails) personalInfo.contactDetails = {};
-      personalInfo.contactDetails.email = normalizedStudentEmail;
+            const rawStudentEmail = personalInfo.contactDetails?.email;
+            const normalizedStudentEmail = rawStudentEmail ? normalizeEmail(rawStudentEmail) : "";
+            if (normalizedStudentEmail) {
+              if (!personalInfo.contactDetails) personalInfo.contactDetails = {};
+              personalInfo.contactDetails.email = normalizedStudentEmail;
 
-      const emailConflict = await findExistingUserForEmail(User, normalizedStudentEmail);
-      if (emailConflict) {
-        return res.status(409).json({
-          success: false,
-          message: "This email is already registered to another user account.",
-        });
-      }
-      const sameSchoolStudentEmail = await Student.findOne({
-        schoolId,
-        "personalInfo.contactDetails.email": emailCaseInsensitiveRegex(normalizedStudentEmail),
-      })
-        .select("_id")
-        .lean();
-      if (sameSchoolStudentEmail) {
-        return res.status(409).json({
-          success: false,
-          message: "Another student in this school already uses this email.",
-        });
-      }
-    }
+              const emailConflict = await findExistingUserForEmail(User, normalizedStudentEmail);
+              if (emailConflict) {
+                return res.status(409).json({
+                  success: false,
+                  message: "This email is already registered to another user account.",
+                });
+              }
+              const sameSchoolStudentEmail = await Student.findOne({
+                schoolId,
+                "personalInfo.contactDetails.email": emailCaseInsensitiveRegex(normalizedStudentEmail),
+              })
+                .select("_id")
+                .lean();
+              if (sameSchoolStudentEmail) {
+                return res.status(409).json({
+                  success: false,
+                  message: "Another student in this school already uses this email.",
+                });
+              }
+            }
           }
           if (keys.some((k) => k.includes("stdId"))) {
             stdIdClean = await generateNextStudentId();
@@ -409,12 +416,12 @@ exports.createStudent = async (req, res) => {
           status: 'active'
         });
       } catch (authErr) {
-        await Student.findByIdAndDelete(newStudent._id).catch(() => {});
+        await Student.findByIdAndDelete(newStudent._id).catch(() => { });
         if (parent) {
           await Parent.findOneAndUpdate(
             { _id: parent, schoolId },
             { $pull: { children: newStudent._id } }
-          ).catch(() => {});
+          ).catch(() => { });
         }
         if (authErr?.code === 11000) {
           return res.status(409).json({
@@ -946,7 +953,7 @@ exports.getStudent = async (req, res) => {
       message: "Internal Server Error",
     });
   }
-}; 
+};
 
 /** Names used only for Class/Section lookup; placeholders must not trigger DB lookup failures */
 const normalizeClassSectionLookupName = (raw) => {
@@ -1111,16 +1118,16 @@ exports.updateStudent = async (req, res) => {
         : null;
     const fromHealthBlood =
       updateData.health &&
-      updateData.health.bloodGroup !== undefined &&
-      updateData.health.bloodGroup !== null
+        updateData.health.bloodGroup !== undefined &&
+        updateData.health.bloodGroup !== null
         ? updateData.health.bloodGroup
         : null;
     const finalBloodGroup =
       fromProfileBlood !== null
         ? fromProfileBlood
         : fromHealthBlood !== null
-        ? fromHealthBlood
-        : pick("bloodGroup");
+          ? fromHealthBlood
+          : pick("bloodGroup");
 
     const existingHealthRaw =
       typeof existingStudent.health?.toObject === "function"
@@ -1453,8 +1460,8 @@ exports.updateStudentHealth = async (req, res) => {
       fromProfileBlood !== null
         ? fromProfileBlood
         : fromHealthBlood !== null
-        ? fromHealthBlood
-        : existingStudent.personalInfo?.bloodGroup ??
+          ? fromHealthBlood
+          : existingStudent.personalInfo?.bloodGroup ??
           existingHealthRaw.bloodGroup ??
           null;
 
@@ -1644,7 +1651,7 @@ exports.getNextRollNumber = async (req, res) => {
 };
 
 // Get student dashboard stats (for mobile/web portal)
-const STUDENT_MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const STUDENT_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function studMonthKey(d) {
   return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getFullYear()).slice(2)}`;
@@ -2019,6 +2026,9 @@ exports.importStudents = async (req, res) => {
   const schoolId = requireSchool(req, res);
   if (!schoolId) return;
   try {
+    if (typeof Student.ensurePartialAdmissionIndex === "function") {
+      await Student.ensurePartialAdmissionIndex();
+    }
     const rawData = req.body;
     const students = Array.isArray(rawData) ? rawData : (rawData?.students || []);
 
@@ -2054,14 +2064,30 @@ exports.importStudents = async (req, res) => {
     const getVal = (row, keys, fallback = "") => {
       if (!row || typeof row !== "object") return fallback;
 
-      // 1. Direct checks
+      // 1. Direct checks on root row
       for (const k of keys) {
         if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== "") {
           return String(row[k]).trim();
         }
       }
 
-      // 2. Check in common nested containers if present
+      // 2. Normalized key check on root row (before nested containers so frontend fallbacks never shadow Excel headers)
+      const rowKeyMap = {};
+      for (const rk of Object.keys(row)) {
+        const norm = rk.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!rowKeyMap[norm]) rowKeyMap[norm] = rk;
+      }
+      for (const k of keys) {
+        const normK = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (rowKeyMap[normK]) {
+          const actualKey = rowKeyMap[normK];
+          if (row[actualKey] !== undefined && row[actualKey] !== null && String(row[actualKey]).trim() !== "") {
+            return String(row[actualKey]).trim();
+          }
+        }
+      }
+
+      // 3. Check in common nested containers if present
       const containers = [
         row.personalInfo,
         row.contactDetails,
@@ -2081,22 +2107,6 @@ exports.importStudents = async (req, res) => {
             if (c[k] !== undefined && c[k] !== null && String(c[k]).trim() !== "") {
               return String(c[k]).trim();
             }
-          }
-        }
-      }
-
-      // 3. Normalized key check on root row
-      const rowKeyMap = {};
-      for (const rk of Object.keys(row)) {
-        const norm = rk.toLowerCase().replace(/[^a-z0-9]/g, "");
-        if (!rowKeyMap[norm]) rowKeyMap[norm] = rk;
-      }
-      for (const k of keys) {
-        const normK = k.toLowerCase().replace(/[^a-z0-9]/g, "");
-        if (rowKeyMap[normK]) {
-          const actualKey = rowKeyMap[normK];
-          if (row[actualKey] !== undefined && row[actualKey] !== null && String(row[actualKey]).trim() !== "") {
-            return String(row[actualKey]).trim();
           }
         }
       }
@@ -2124,6 +2134,69 @@ exports.importStudents = async (req, res) => {
       return fallback;
     };
 
+    const escapeRegexLocal = (str) =>
+      String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const ROMAN_GRADE_MAP = {
+      i: 1,
+      ii: 2,
+      iii: 3,
+      iv: 4,
+      v: 5,
+      vi: 6,
+      vii: 7,
+      viii: 8,
+      ix: 9,
+      x: 10,
+      xi: 11,
+      xii: 12,
+    };
+
+    const normalizeImportClassInput = (rawVal) => {
+      let cleaned = String(rawVal || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/^(std|standard)\s*[-:.]?\s*/i, "Class ")
+        .replace(/(class|grade)\s*[-:.]+\s*/i, "$1 ");
+
+      const romanStandalone = cleaned.match(/^(?:(?:class|grade)\s+)?(xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)$/i);
+      if (romanStandalone) {
+        const mapped = ROMAN_GRADE_MAP[romanStandalone[1].toLowerCase()];
+        if (mapped) cleaned = `Grade ${mapped}`;
+      }
+
+      return {
+        cleaned,
+        canonical: normalizeClassName(cleaned) || cleaned,
+      };
+    };
+
+    const normalizeImportSectionInput = (rawVal) => {
+      const cleaned = String(rawVal || "").replace(/\s+/g, " ").trim();
+      const stripped = cleaned.replace(/^(?:section|sec)\s*[-:.]?\s*/i, "").trim();
+      return stripped || cleaned;
+    };
+
+    const parseExcelSerialOrDateString = (rawVal) => {
+      if (rawVal === undefined || rawVal === null || rawVal === "") return "";
+      const str = String(rawVal).trim();
+      if (!str) return "";
+      if (/^\d{4,6}(\.\d+)?$/.test(str)) {
+        const num = Number(str);
+        if (Number.isFinite(num) && num > 1000 && num < 100000) {
+          const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+          if (!Number.isNaN(d.getTime())) return d.toISOString().split("T")[0];
+        }
+      }
+      return str;
+    };
+
+    // Preload school classes and sections for fast, case-insensitive, alias-aware matching
+    const [schoolClasses, schoolSections] = await Promise.all([
+      Class.find({ schoolId }).populate("sections"),
+      Section.find({ schoolId }),
+    ]);
+
     // Track batch allocated roll numbers per classId:sectionId
     const batchRollMap = new Map();
 
@@ -2134,71 +2207,100 @@ exports.importStudents = async (req, res) => {
     for (const stu of students) {
       try {
         const name = getVal(stu, ["name", "Name", "Student Name", "StudentName", "Full Name", "FullName", "student_name"]);
-        const rawClass = getVal(stu, ["class", "Class", "Grade", "grade", "ClassName", "Class Name"]);
-        const rawSection = getVal(stu, ["section", "Section", "sec", "Sec", "Section Name"]);
+        const rawClass = getVal(stu, ["class", "Class", "Grade", "grade", "ClassName", "Class Name", "Standard", "standard", "Std", "std", "Class/Grade"]);
+        const rawSection = getVal(stu, ["section", "Section", "sec", "Sec", "Section Name", "SectionName"]);
 
         if (!name) {
           results.errors.push({ row: stu, reason: "Name is required" });
           continue;
         }
 
-        // ── Resolve Class ObjectId ──────────────────────────────────────────
+        // ── Resolve (or create) Class ObjectId ────────────────────────────────
         let classId = null;
         let classDoc = null;
         if (rawClass && rawClass !== "-") {
           if (mongoose.isValidObjectId(rawClass)) {
-            classDoc = await Class.findOne({ _id: rawClass, schoolId });
+            classDoc = schoolClasses.find((c) => String(c._id) === String(rawClass)) || null;
+          }
+          const { cleaned: cleanedClass, canonical: canonicalClass } = normalizeImportClassInput(rawClass);
+          if (!classDoc) {
+            const lowerRaw = cleanedClass.toLowerCase();
+            classDoc = schoolClasses.find(
+              (c) => String(c.name || "").trim().toLowerCase() === lowerRaw
+            ) || null;
           }
           if (!classDoc) {
-            classDoc = await Class.findOne({ name: rawClass, schoolId });
+            classDoc = schoolClasses.find(
+              (c) => matchesGrade(c.name, cleanedClass) || matchesGrade(c.name, canonicalClass)
+            ) || null;
           }
-          if (!classDoc && /^\d+$/.test(rawClass)) {
-            classDoc = await Class.findOne({ name: `Grade ${rawClass}`, schoolId }) ||
-                       await Class.findOne({ name: `Class ${rawClass}`, schoolId });
+          if (!classDoc) {
+            classDoc = await Class.create({
+              name: canonicalClass || cleanedClass,
+              sections: [],
+              capacity: "40",
+              schoolId,
+            });
+            schoolClasses.push(classDoc);
           }
-          if (classDoc) {
-            classId = classDoc._id;
-          } else {
-            results.errors.push({ name, reason: `Class not found: "${rawClass}"` });
-            continue;
-          }
+          classId = classDoc._id;
         } else {
           results.errors.push({ name, reason: "Class is required" });
           continue;
         }
 
-        // ── Resolve Section ObjectId ────────────────────────────────────────
+        // ── Resolve (or create & link) Section ObjectId ───────────────────────
         let sectionId = null;
         let sectionDoc = null;
         if (rawSection && rawSection !== "-") {
+          const cleanSecName = normalizeImportSectionInput(rawSection);
+          const cleanSecLower = cleanSecName.toLowerCase();
+          const rawSecLower = rawSection.trim().toLowerCase();
+
           if (mongoose.isValidObjectId(rawSection)) {
-            sectionDoc = await Section.findOne({ _id: rawSection, schoolId });
+            sectionDoc = schoolSections.find((s) => String(s._id) === String(rawSection)) || null;
           }
-          if (!sectionDoc && classDoc) {
-            sectionDoc = await Section.findOne({
-              _id: { $in: classDoc.sections || [] },
-              name: rawSection,
-              schoolId,
-            });
+          if (!sectionDoc && Array.isArray(classDoc.sections)) {
+            for (const secRef of classDoc.sections) {
+              const populated = secRef && typeof secRef === "object" && secRef.name
+                ? secRef
+                : schoolSections.find((s) => String(s._id) === String(secRef));
+              if (populated) {
+                const sNameLower = String(populated.name || "").trim().toLowerCase();
+                if (sNameLower === cleanSecLower || sNameLower === rawSecLower) {
+                  sectionDoc = populated;
+                  break;
+                }
+              }
+            }
           }
           if (!sectionDoc) {
-            sectionDoc = await Section.findOne({ name: rawSection, schoolId });
+            sectionDoc = schoolSections.find((s) => {
+              const sNameLower = String(s.name || "").trim().toLowerCase();
+              return sNameLower === cleanSecLower || sNameLower === rawSecLower;
+            }) || null;
           }
-          if (sectionDoc) {
-            sectionId = sectionDoc._id;
-          } else {
-            results.errors.push({ name, reason: `Section not found: "${rawSection}"` });
-            continue;
+          if (!sectionDoc) {
+            sectionDoc = await Section.create({
+              name: cleanSecName,
+              capacity: Number(classDoc.capacity) || 40,
+              schoolId,
+            });
+            schoolSections.push(sectionDoc);
           }
+
+          // Ensure section is linked to classDoc
+          const existingSecIds = (classDoc.sections || []).map((s) => String(s?._id || s));
+          if (!existingSecIds.includes(String(sectionDoc._id))) {
+            await Class.updateOne(
+              { _id: classDoc._id, schoolId },
+              { $addToSet: { sections: sectionDoc._id } }
+            );
+            classDoc.sections = [...(classDoc.sections || []), sectionDoc];
+          }
+          sectionId = sectionDoc._id;
         } else {
           results.errors.push({ name, reason: "Section is required" });
-          continue;
-        }
-
-        // Verify section belongs to class
-        const secIds = (classDoc.sections || []).map((s) => s.toString());
-        if (!secIds.includes(sectionDoc._id.toString())) {
-          results.errors.push({ name, reason: `Section "${rawSection}" does not belong to Class "${rawClass}"` });
           continue;
         }
 
@@ -2206,7 +2308,7 @@ exports.importStudents = async (req, res) => {
         const rawStdId = getVal(stu, ["stdId", "Student ID", "StudentId", "StudentID", "Std ID", "std_id", "Student_ID"]);
         const duplicateConditions = [
           {
-            "personalInfo.name": name,
+            "personalInfo.name": new RegExp(`^${escapeRegexLocal(name)}$`, "i"),
             "personalInfo.class": classId,
             "personalInfo.section": sectionId,
           }
@@ -2222,11 +2324,7 @@ exports.importStudents = async (req, res) => {
 
         // ── Extract All Additional Student Data ──────────────────────────────
         const rawDob = getVal(stu, ["dob", "DOB", "Date of Birth", "DateOfBirth", "Birth Date", "BirthDate", "dateOfBirth", "date_of_birth"]);
-        let dobVal = rawDob;
-        if (typeof rawDob === "number") {
-          const d = new Date(Math.round((rawDob - 25569) * 86400 * 1000));
-          if (!isNaN(d.getTime())) dobVal = d.toISOString().split("T")[0];
-        }
+        const dobVal = parseExcelSerialOrDateString(rawDob);
 
         const rawGender = getVal(stu, ["gender", "Gender", "Sex", "sex"]);
         let genderVal = "";
@@ -2245,14 +2343,17 @@ exports.importStudents = async (req, res) => {
         const ageVal = getVal(stu, ["age", "Age"]);
 
         const rawFees = getVal(stu, ["fees", "Fees", "fee", "Fee", "Fee Status", "feeStatus"]);
-        const feesVal = (rawFees && ["paid", "due"].includes(rawFees.trim().toLowerCase()))
-          ? (rawFees.trim().toLowerCase() === "paid" ? "Paid" : "Due")
+        const feesLower = rawFees ? rawFees.trim().toLowerCase() : "";
+        const feesVal = (feesLower === "due" || feesLower === "unpaid" || feesLower === "pending")
+          ? "Due"
           : "Paid";
 
         const rawStatus = getVal(stu, ["status", "Status"]);
         const statusVal = (rawStatus && rawStatus.trim().toLowerCase() === "inactive") ? "Inactive" : "Active";
 
-        const admissionDateRaw = getVal(stu, ["admissionDate", "Admission Date", "Date of Admission", "admission_date"]);
+        const admissionDateRaw = parseExcelSerialOrDateString(
+          getVal(stu, ["admissionDate", "Admission Date", "Date of Admission", "admission_date"])
+        );
         let admissionDateVal = new Date();
         if (admissionDateRaw) {
           const parsedAd = new Date(admissionDateRaw);
@@ -2262,7 +2363,8 @@ exports.importStudents = async (req, res) => {
         const plainPassword = getVal(stu, ["password", "Password", "Pass", "pass"]) || "default123";
 
         // Contact details
-        const emailVal = getVal(stu, ["email", "Email", "Student Email", "Student Email ID", "student_email", "Email ID"]);
+        const rawEmailVal = getVal(stu, ["email", "Email", "Student Email", "Student Email ID", "student_email", "Email ID"]);
+        const emailVal = rawEmailVal ? normalizeEmail(rawEmailVal) : "";
         const phoneVal = getVal(stu, ["mobileNumber", "phone", "Phone", "Mobile", "Student Phone", "Student Mobile", "Contact Number", "Contact", "mobile"]);
         const countryCodeVal = getVal(stu, ["countryCode", "Country Code", "country_code"]);
         const altPhoneVal = getVal(stu, ["alternatePhone", "Alternate Phone", "Alt Phone", "Alt Mobile", "alternate_phone"]);
@@ -2424,54 +2526,72 @@ exports.importStudents = async (req, res) => {
             ? rawStdId
             : await generateNextStudentId();
 
-          const username = await generateUniqueStudentUsername(name, dobVal, schoolId);
+          let username = await generateUniqueStudentUsername(name, dobVal, schoolId);
 
-          targetStudent = await Student.create({
-            schoolId,
-            personalInfo: {
-              name,
-              class: classId,
-              section: sectionId,
-              stdId,
-              username,
-              rollNo: finalRollNo,
-              DOB: dobVal || "",
-              gender: genderVal,
-              bloodGroup: bloodGroupVal,
-              nationality: nationalityVal,
-              religion: religionVal,
-              age: ageVal,
-              admissionDate: admissionDateVal,
-              status: statusVal,
-              fees: feesVal,
-              contactDetails: {
-                mobileNumber: phoneVal,
-                countryCode: countryCodeVal,
-                alternatePhone: altPhoneVal,
-                email: emailVal,
-              },
-              address: addressVal,
-              password: plainPassword,
-            },
-            contactInfo: {
-              street: streetVal,
-              city: cityVal,
-              state: stateVal,
-              zipCode: zipVal,
-            },
-            emergencyContact: {
-              name: emergencyName,
-              relation: emergencyRelation,
-              phone: emergencyPhone,
-            },
-            earlierAcademic: {
-              schoolName: schoolNameVal,
-              board: boardVal,
-              lastClass: lastClassVal,
-              academicYear: academicYearVal,
-            },
-            attendance: stu.attendance || "-",
-          });
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              targetStudent = await Student.create({
+                schoolId,
+                personalInfo: {
+                  name,
+                  class: classId,
+                  section: sectionId,
+                  stdId,
+                  username,
+                  rollNo: finalRollNo,
+                  DOB: dobVal || "",
+                  gender: genderVal,
+                  bloodGroup: bloodGroupVal,
+                  nationality: nationalityVal,
+                  religion: religionVal,
+                  age: ageVal,
+                  admissionDate: admissionDateVal,
+                  status: statusVal,
+                  fees: feesVal,
+                  contactDetails: {
+                    mobileNumber: phoneVal,
+                    countryCode: countryCodeVal,
+                    alternatePhone: altPhoneVal,
+                    email: emailVal,
+                  },
+                  address: addressVal,
+                  password: plainPassword,
+                },
+                contactInfo: {
+                  street: streetVal,
+                  city: cityVal,
+                  state: stateVal,
+                  zipCode: zipVal,
+                },
+                emergencyContact: {
+                  name: emergencyName,
+                  relation: emergencyRelation,
+                  phone: emergencyPhone,
+                },
+                earlierAcademic: {
+                  schoolName: schoolNameVal,
+                  board: boardVal,
+                  lastClass: lastClassVal,
+                  academicYear: academicYearVal,
+                },
+                attendance: stu.attendance || "-",
+              });
+              break;
+            } catch (createErr) {
+              if (createErr?.code === 11000 && attempt < 2) {
+                const keys = createErr.keyPattern ? Object.keys(createErr.keyPattern) : [];
+                if (keys.some((k) => k.includes("stdId"))) {
+                  stdId = await generateNextStudentId();
+                  continue;
+                }
+                if (keys.some((k) => k.includes("username"))) {
+                  username = await generateUniqueStudentUsername(name, dobVal, schoolId);
+                  continue;
+                }
+              }
+              throw createErr;
+            }
+          }
 
           isNewStudent = true;
         }
@@ -2750,15 +2870,15 @@ exports.importStudents = async (req, res) => {
     }
 
     const totalImported = results.imported.length;
-    const totalSkipped  = results.skipped.length;
-    const totalErrors   = results.errors.length;
+    const totalSkipped = results.skipped.length;
+    const totalErrors = results.errors.length;
 
     return res.status(201).json({
       success: true,
       message: `Import complete: ${totalImported} added, ${totalSkipped} skipped (already exist), ${totalErrors} error(s)`,
       imported: results.imported,
-      skipped:  results.skipped,
-      errors:   results.errors,
+      skipped: results.skipped,
+      errors: results.errors,
     });
 
   } catch (err) {

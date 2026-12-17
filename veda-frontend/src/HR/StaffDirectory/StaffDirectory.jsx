@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import * as XLSX from "xlsx";
 import { FiX } from "react-icons/fi";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../services/apiClient";
@@ -11,6 +10,7 @@ import { FiChevronDown, FiUser, FiDownload } from "react-icons/fi";
 import { toastBannerClassName } from "../../utils/toastMessageStyle";
 import Pagination from "../../components/common/Pagination";
 import { isSuperAdminPath } from "../../utils/navigationHelper";
+import { parseSpreadsheetFile, formatBulkImportMessage } from "../../utils/bulkImportHelper";
 
 export default function Staff() {
   const location = useLocation();
@@ -133,36 +133,52 @@ export default function Staff() {
       });
   }, [showForm]);
 
-  const handleImport = (e) => {
+  const handleImport = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const bstr = evt.target.result;
-      const workbook = XLSX.read(bstr, { type: "binary" });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(worksheet);
+    e.target.value = "";
+    setShowOptions(false);
 
-      const imported = data.map((row, idx) => ({
-        id: staff.length + idx + 1,
-        personalInfo: {
-          staffId: row["Staff ID"] || `IMP${idx + 1}`,
-          name: row["Name"] || "Unnamed",
-          role: row["Role"] || "-",
-          department: row["Department"] || "-",
-          assignedClasses: (row["Assigned Classes"] || "").split(",").map(c => c.trim()),
-          email: row["Email"] || "-",
-          password: row["Password"] || "",
-        },
-        status: row["Status"] || "Active",
-      }));
+    try {
+      const data = await parseSpreadsheetFile(file);
 
-      setStaff((prev) => [...imported, ...prev]);
-      setSuccessMsg("Staff imported successfully ");
-      setTimeout(() => setSuccessMsg(""), 3000);
-    };
-    reader.readAsBinaryString(file);
+      if (data.length === 0) {
+        setSuccessMsg("Import failed ❌: No data found in the spreadsheet.");
+        setTimeout(() => setSuccessMsg(""), 4000);
+        return;
+      }
+
+      const res = await api.post(`/staff/import`, data, { timeout: 300000 });
+      if (res.data.success) {
+        const updatedRes = await api.get(`/staff/`);
+        if (updatedRes.data.success && Array.isArray(updatedRes.data.staff)) {
+          setStaff(updatedRes.data.staff);
+        }
+
+        const { imported = [], skipped = [], errors = [] } = res.data;
+        setSuccessMsg(
+          formatBulkImportMessage({
+            imported,
+            skipped,
+            errors,
+            unitLabel: "added",
+          })
+        );
+        setTimeout(() => setSuccessMsg(""), 6000);
+      } else {
+        setSuccessMsg(`Import failed ❌: ${res.data.message}`);
+        setTimeout(() => setSuccessMsg(""), 5000);
+      }
+    } catch (err) {
+      console.error("Error importing staff:", err);
+      const errMsg =
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        err.message ||
+        "Server error";
+      setSuccessMsg(`Import failed ❌: ${errMsg}`);
+      setTimeout(() => setSuccessMsg(""), 6000);
+    }
   };
 
 
@@ -417,7 +433,7 @@ export default function Staff() {
         </div>
       )}
       {/* Breadcrumbs */}
-      
+
 
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-2xl font-bold">Staff</h2>
@@ -462,8 +478,8 @@ Sections:
         <button
           onClick={() => setActiveTab("all")}
           className={`pb-2 ${activeTab === "all"
-              ? "text-blue-600 font-semibold border-b-2 border-blue-600"
-              : "text-gray-500"
+            ? "text-blue-600 font-semibold border-b-2 border-blue-600"
+            : "text-gray-500"
             }`}
         >
           All Staff
@@ -471,8 +487,8 @@ Sections:
         <button
           onClick={() => setActiveTab("login")}
           className={`pb-2 ${activeTab === "login"
-              ? "text-blue-600 font-semibold border-b-2 border-blue-600"
-              : "text-gray-500"
+            ? "text-blue-600 font-semibold border-b-2 border-blue-600"
+            : "text-gray-500"
             }`}
         >
           Manage Login
@@ -480,8 +496,8 @@ Sections:
         <button
           onClick={() => setActiveTab("others")}
           className={`pb-2 ${activeTab === "others"
-              ? "text-blue-600 font-semibold border-b-2 border-blue-600"
-              : "text-gray-500"
+            ? "text-blue-600 font-semibold border-b-2 border-blue-600"
+            : "text-gray-500"
             }`}
         >
           Others
@@ -495,139 +511,139 @@ Sections:
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 w-full">
             <div className="flex flex-wrap items-center gap-3 min-w-0">
               {/* Search */}
-            <div className="flex items-center border px-3 py-2 rounded-md bg-white w-1/3 min-w-[220px]">
-              <FiSearch className="text-gray-500 mr-2 text-sm" />
-              <input
-                type="text"
-                placeholder="Search staff name or ID"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full outline-none "
-              />
-            </div>
+              <div className="flex items-center border px-3 py-2 rounded-md bg-white w-1/3 min-w-[220px]">
+                <FiSearch className="text-gray-500 mr-2 text-sm" />
+                <input
+                  type="text"
+                  placeholder="Search staff name or ID"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full outline-none "
+                />
+              </div>
 
-            {/* Department Dropdown */}
-            <div className="relative group" ref={deptDropdownRef}>
-              <button
-                onClick={() => setShowDeptDropdown(!showDeptDropdown)}
-                className="border px-3 py-2 rounded-md  bg-white flex items-center gap-2 w-[120px] justify-between hover:border-blue-500"
-              >
-                <span>{filterDept || "Department"}</span>
-                <FiChevronDown className="text-xs" />
-              </button>
-              {showDeptDropdown && (
-                <div
-                  className="absolute left-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-10 text-sm"
+              {/* Department Dropdown */}
+              <div className="relative group" ref={deptDropdownRef}>
+                <button
+                  onClick={() => setShowDeptDropdown(!showDeptDropdown)}
+                  className="border px-3 py-2 rounded-md  bg-white flex items-center gap-2 w-[120px] justify-between hover:border-blue-500"
                 >
-                  <button
-                    onClick={() => {
-                      setFilterDept("");
-                      setShowDeptDropdown(false);
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100"
+                  <span>{filterDept || "Department"}</span>
+                  <FiChevronDown className="text-xs" />
+                </button>
+                {showDeptDropdown && (
+                  <div
+                    className="absolute left-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-10 text-sm"
                   >
-                    All Departments
-                  </button>
-                  {["Science", "IT", "Kindergarten"].map((dept) => (
                     <button
-                      key={dept}
                       onClick={() => {
-                        setFilterDept(dept);
+                        setFilterDept("");
                         setShowDeptDropdown(false);
                       }}
                       className="block w-full text-left px-4 py-2 hover:bg-gray-100"
                     >
-                      {dept}
+                      All Departments
                     </button>
-                  ))}
-                </div>
-              )}
-            </div>
+                    {["Science", "IT", "Kindergarten"].map((dept) => (
+                      <button
+                        key={dept}
+                        onClick={() => {
+                          setFilterDept(dept);
+                          setShowDeptDropdown(false);
+                        }}
+                        className="block w-full text-left px-4 py-2 hover:bg-gray-100"
+                      >
+                        {dept}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-            {/* Status Dropdown */}
-            <div className="relative group" ref={statusDropdownRef}>
-              <button
-                onClick={() => setShowStatusDropdown(!showStatusDropdown)}
-                className="border px-3 py-2 rounded-md bg-white flex items-center gap-2 w-[120px] justify-between hover:border-blue-500"
-              >
-                <span>{filterStatus || "Status"}</span>
-                <FiChevronDown className="text-xs" />
-              </button>
-              {showStatusDropdown && (
-                <div
-                  className="absolute left-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-10 text-sm"
+              {/* Status Dropdown */}
+              <div className="relative group" ref={statusDropdownRef}>
+                <button
+                  onClick={() => setShowStatusDropdown(!showStatusDropdown)}
+                  className="border px-3 py-2 rounded-md bg-white flex items-center gap-2 w-[120px] justify-between hover:border-blue-500"
                 >
-                  <button
-                    onClick={() => {
-                      setFilterStatus("");
-                      setShowStatusDropdown(false);
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100"
+                  <span>{filterStatus || "Status"}</span>
+                  <FiChevronDown className="text-xs" />
+                </button>
+                {showStatusDropdown && (
+                  <div
+                    className="absolute left-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-10 text-sm"
                   >
-                    All Status
-                  </button>
-                  {["Active", "On Leave"].map((status) => (
                     <button
-                      key={status}
                       onClick={() => {
-                        setFilterStatus(status);
+                        setFilterStatus("");
                         setShowStatusDropdown(false);
                       }}
                       className="block w-full text-left px-4 py-2 hover:bg-gray-100"
                     >
-                      {status}
+                      All Status
                     </button>
-                  ))}
-                </div>
-              )}
-            </div>
+                    {["Active", "On Leave"].map((status) => (
+                      <button
+                        key={status}
+                        onClick={() => {
+                          setFilterStatus(status);
+                          setShowStatusDropdown(false);
+                        }}
+                        className="block w-full text-left px-4 py-2 hover:bg-gray-100"
+                      >
+                        {status}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-            <div className="relative group" ref={bulkActionRef}>
-              <button
-                onClick={() => setShowBulkActions(!showBulkActions)}
-                className="border px-3 py-2 rounded-md  bg-white flex items-center gap-2 min-w-[120px]  hover:border-blue-500"
-              >
-                <span>Bulk Actions</span>
-                <FiChevronDown className="text-xs" />
-              </button>
-
-              {showBulkActions && (
-                <div
-                  className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-10 text-sm"
+              <div className="relative group" ref={bulkActionRef}>
+                <button
+                  onClick={() => setShowBulkActions(!showBulkActions)}
+                  className="border px-3 py-2 rounded-md  bg-white flex items-center gap-2 min-w-[120px]  hover:border-blue-500"
                 >
-                  <button
-                    onClick={() => {
-                      setShowBulkActions(false);
-                      // Add select functionality here
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2"
+                  <span>Bulk Actions</span>
+                  <FiChevronDown className="text-xs" />
+                </button>
+
+                {showBulkActions && (
+                  <div
+                    className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-10 text-sm"
                   >
-                    <FiUser className="text-sm" />
-                    Select
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowBulkActions(false);
-                      // Add export CSV functionality here
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2"
-                  >
-                    <FiDownload className="text-sm" />
-                    Export CSV
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowBulkActions(false);
-                      // Add delete functionality here
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
-                  >
-                    <FiTrash2 className="text-sm" />
-                    Delete
-                  </button>
-                </div>
-              )}
-            </div>
+                    <button
+                      onClick={() => {
+                        setShowBulkActions(false);
+                        // Add select functionality here
+                      }}
+                      className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2"
+                    >
+                      <FiUser className="text-sm" />
+                      Select
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowBulkActions(false);
+                        // Add export CSV functionality here
+                      }}
+                      className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2"
+                    >
+                      <FiDownload className="text-sm" />
+                      Export CSV
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowBulkActions(false);
+                        // Add delete functionality here
+                      }}
+                      className="block w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center gap-2 text-red-600"
+                    >
+                      <FiTrash2 className="text-sm" />
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Add Staff */}
@@ -638,7 +654,7 @@ Sections:
               >
                 <FiPlus /> Add Staff
               </button>
-               {showOptions && (
+              {showOptions && (
                 <div className="absolute right-0 mt-2 w-44 bg-white border rounded-md shadow-lg z-20 text-sm">
                   <button
                     onClick={() => {

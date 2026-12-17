@@ -197,8 +197,6 @@ const StudentSchema = new Schema(
     admissionApplicationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "AdmissionApplication",
-      sparse: true,
-      unique: true,
       index: true,
     },
   },
@@ -229,12 +227,57 @@ StudentSchema.index(
   { unique: true, sparse: true, background: true }
 );
 
+// A compound sparse index still indexes { schoolId, admissionApplicationId: null } whenever schoolId is present,
+// which blocks creating more than one SIS student per school. Use a partial filter on ObjectId instead.
 StudentSchema.index(
   { schoolId: 1, admissionApplicationId: 1 },
-  { unique: true, sparse: true, background: true }
+  {
+    unique: true,
+    partialFilterExpression: { admissionApplicationId: { $type: "objectId" } },
+    background: true,
+  }
 );
 
 const Student = mongoose.model("Student", StudentSchema);
+
+let indexRepairPromise = null;
+Student.ensurePartialAdmissionIndex = async () => {
+  if (mongoose.connection.readyState !== 1) return;
+  if (!indexRepairPromise) {
+    indexRepairPromise = (async () => {
+      try {
+        const indexes = await Student.collection.indexes();
+        const badCompound = indexes.find(
+          (idx) => idx.name === "schoolId_1_admissionApplicationId_1" && !idx.partialFilterExpression
+        );
+        const badSingle = indexes.find(
+          (idx) => idx.name === "admissionApplicationId_1" && idx.unique
+        );
+        if (badCompound) {
+          await Student.collection.dropIndex("schoolId_1_admissionApplicationId_1").catch(() => {});
+        }
+        if (badSingle) {
+          await Student.collection.dropIndex("admissionApplicationId_1").catch(() => {});
+        }
+        if (badCompound || badSingle) {
+          await Student.syncIndexes();
+        }
+      } catch (_) {
+        // Collection may not exist yet; Mongoose will create the new partial index on first write.
+      }
+    })();
+  }
+  return indexRepairPromise;
+};
+
+if (mongoose.connection.readyState === 1) {
+  Student.ensurePartialAdmissionIndex().catch(() => {});
+} else {
+  mongoose.connection.once("open", () => {
+    Student.ensurePartialAdmissionIndex().catch(() => {});
+  });
+}
+
 module.exports = Student;
 
 

@@ -13,6 +13,7 @@ import { useAccess } from "../access/useAccess";
 import { isToastErrorMessage, toastBannerClassName } from "../utils/toastMessageStyle";
 import { getLatestPassportPhotoUrlFromDocs } from "../utils/studentProfileMedia";
 import { getStudentProfilePath } from "../utils/navigationHelper";
+import { parseSpreadsheetFile, formatBulkImportMessage } from "../utils/bulkImportHelper";
 
 function normalizeStudentRow(s, idx = 0) {
   const imageField = s.personalInfo?.image;
@@ -116,39 +117,39 @@ export default function Student() {
     }
   }, []);
 
+  const loadClasses = useCallback(async () => {
+    try {
+      const res = await api.get(`/classes`);
+      if (res.data.success && Array.isArray(res.data.data)) {
+        setClasses(res.data.data);
+      }
+    } catch (err) {
+      console.error(
+        "❌ Error fetching classes:",
+        err.response?.data || err.message
+      );
+    }
+  }, []);
+
+  const loadSections = useCallback(async () => {
+    try {
+      const res = await api.get(`/sections`);
+      if (res.data.success && Array.isArray(res.data.data)) {
+        setSections(res.data.data);
+      }
+    } catch (err) {
+      console.error(
+        "❌ Error fetching sections:",
+        err.response?.data || err.message
+      );
+    }
+  }, []);
+
   useEffect(() => {
-    const fetchClasses = async () => {
-      try {
-        const res = await api.get(`/classes`);
-        if (res.data.success && Array.isArray(res.data.data)) {
-          setClasses(res.data.data);
-        }
-      } catch (err) {
-        console.error(
-          "❌ Error fetching classes:",
-          err.response?.data || err.message
-        );
-      }
-    };
-
-    const fetchSections = async () => {
-      try {
-        const res = await api.get(`/sections`);
-        if (res.data.success && Array.isArray(res.data.data)) {
-          setSections(res.data.data);
-        }
-      } catch (err) {
-        console.error(
-          "❌ Error fetching sections:",
-          err.response?.data || err.message
-        );
-      }
-    };
-
     loadStudents();
-    fetchClasses();
-    fetchSections();
-  }, [loadStudents]);
+    loadClasses();
+    loadSections();
+  }, [loadStudents, loadClasses, loadSections]);
 
   useEffect(() => {
     if (activeTab !== "login") {
@@ -359,14 +360,10 @@ export default function Student() {
     if (!file) return;
     // Reset input so the same file can be re-imported if needed
     e.target.value = "";
+    setShowOptions(false);
 
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      const bstr = evt.target.result;
-      const workbook = XLSX.read(bstr, { type: "binary" });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_json(worksheet);
+    try {
+      const data = await parseSpreadsheetFile(file);
 
       if (data.length === 0) {
         setSuccessMsg("Import failed ❌: The spreadsheet has no data rows.");
@@ -375,51 +372,59 @@ export default function Student() {
       }
 
       // Send full row data to the backend with all student & parent columns preserved.
-      // The backend will auto-generate unique Student IDs, match/create parents, and skip duplicates.
+      // Avoid placeholder "-" in personalInfo so backend normalized header lookup resolves Excel columns cleanly.
       const rows = data.map((row) => ({
         ...row,
         personalInfo: {
           ...row,
-          name:     row["Name"]     || row["Student Name"] || row["Full Name"] || row.name || "",
-          class:    row["Class"]    || row["Grade"] || row.class || "-",
-          rollNo:   row["Roll"]     || row["Roll No"] || row["Roll Number"] || row.rollNo || "-",
-          section:  row["Section"]  || row.section || "-",
+          ...(row["Name"] || row["Student Name"] || row["Full Name"] || row.name
+            ? { name: row["Name"] || row["Student Name"] || row["Full Name"] || row.name }
+            : {}),
+          ...(row["Class"] || row["Grade"] || row.class
+            ? { class: row["Class"] || row["Grade"] || row.class }
+            : {}),
+          ...(row["Roll"] || row["Roll No"] || row["Roll Number"] || row.rollNo
+            ? { rollNo: row["Roll"] || row["Roll No"] || row["Roll Number"] || row.rollNo }
+            : {}),
+          ...(row["Section"] || row.section
+            ? { section: row["Section"] || row.section }
+            : {}),
           password: row["Password"] || row.password || "default123",
-          fees:     row["Fee"]      || row["Fees"] || row.fees || "Paid",
-          email:    row["Email"]    || row["Student Email"] || row.email || "",
+          ...(row["Fee"] || row["Fees"] || row.fees
+            ? { fees: row["Fee"] || row["Fees"] || row.fees }
+            : {}),
+          ...(row["Email"] || row["Student Email"] || row.email
+            ? { email: row["Email"] || row["Student Email"] || row.email }
+            : {}),
         },
         attendance: row["Attendance"] || row.attendance || "-",
       }));
 
-      try {
-        const res = await api.post(`/students/import`, { students: rows });
+      const res = await api.post(`/students/import`, { students: rows }, { timeout: 300000 });
 
-        if (res.data.success) {
-          await loadStudents();
-          // Build a detailed summary from backend results
-          const { imported = [], skipped = [], errors = [] } = res.data;
-          let msg = res.data.message || "Import complete";
-          if (skipped.length > 0) {
-            msg += ` | Skipped: ${skipped.map(s => s.name).join(", ")}`;
-          }
-          if (errors.length > 0) {
-            msg += ` | Errors: ${errors.map(s => s.name || "?").join(", ")}`;
-          }
-          setSuccessMsg(imported.length > 0 ? `✅ ${msg}` : `⚠️ ${msg}`);
-          setTimeout(() => setSuccessMsg(""), 6000);
-        } else {
-          setSuccessMsg(`Import failed ❌: ${res.data.message}`);
-          setTimeout(() => setSuccessMsg(""), 5000);
-        }
-      } catch (err) {
-        console.error("Error importing:", err);
-        const errMsg = err.response?.data?.message || err.message || "Server error";
-        setSuccessMsg(`Error connecting to server ❌: ${errMsg}`);
+      if (res.data.success) {
+        await Promise.all([loadStudents(), loadClasses(), loadSections()]);
+        const { imported = [], skipped = [], errors = [] } = res.data;
+        setSuccessMsg(
+          formatBulkImportMessage({
+            imported,
+            skipped,
+            errors,
+            message: res.data.message || "",
+            unitLabel: "added",
+          })
+        );
+        setTimeout(() => setSuccessMsg(""), 6000);
+      } else {
+        setSuccessMsg(`Import failed ❌: ${res.data.message}`);
         setTimeout(() => setSuccessMsg(""), 5000);
       }
-    };
-
-    reader.readAsBinaryString(file);
+    } catch (err) {
+      console.error("Error importing:", err);
+      const errMsg = err.response?.data?.message || err.message || "Server error";
+      setSuccessMsg(`Import failed ❌: ${errMsg}`);
+      setTimeout(() => setSuccessMsg(""), 5000);
+    }
   };
   const handleCloseForm = () => {
     setShowForm(false);
@@ -567,119 +572,119 @@ export default function Student() {
   const currentStudents = filteredStudents.slice(indexOfFirst, indexOfLast);
   const totalPages = Math.ceil(filteredStudents.length / studentsPerPage) || 1;
 
-const handleSelectStudent = (studentId) => {
-  setSelectedStudents((prev) =>
-    prev.includes(studentId)
-      ? prev.filter((id) => id !== studentId)
-      : [...prev, studentId]
-  );
-};
-const handleSelectAllStudents = () => {
-  const allFilteredStudentIds = filteredStudents
-    .map((s) => s._id)
-    .filter(Boolean);
-
-  const isAllSelected =
-    allFilteredStudentIds.length > 0 &&
-    allFilteredStudentIds.every((id) => selectedStudents.includes(id));
-
-  if (isAllSelected) {
+  const handleSelectStudent = (studentId) => {
     setSelectedStudents((prev) =>
-      prev.filter((id) => !allFilteredStudentIds.includes(id))
+      prev.includes(studentId)
+        ? prev.filter((id) => id !== studentId)
+        : [...prev, studentId]
     );
-  } else {
-    setSelectedStudents((prev) => [
-      ...new Set([...prev, ...allFilteredStudentIds]),
-    ]);
-  }
-};
-const handleBulkExport = () => {
-  if (selectedStudents.length === 0) {
-    setSuccessMsg("Please select students first");
-    setTimeout(() => setSuccessMsg(""), 3000);
-    return;
-  }
+  };
+  const handleSelectAllStudents = () => {
+    const allFilteredStudentIds = filteredStudents
+      .map((s) => s._id)
+      .filter(Boolean);
 
-  const selectedData = students.filter((s) =>
-    selectedStudents.includes(s._id)
-  );
+    const isAllSelected =
+      allFilteredStudentIds.length > 0 &&
+      allFilteredStudentIds.every((id) => selectedStudents.includes(id));
 
-  const exportData = selectedData.map((s) => ({
-    "Student ID": s.personalInfo?.stdId,
-    Name: s.personalInfo?.name,
-    Class: s.personalInfo?.class,
-    Section: s.personalInfo?.section,
-    Roll: s.personalInfo?.rollNo,
-    Fees: s.personalInfo?.fees,
-  }));
+    if (isAllSelected) {
+      setSelectedStudents((prev) =>
+        prev.filter((id) => !allFilteredStudentIds.includes(id))
+      );
+    } else {
+      setSelectedStudents((prev) => [
+        ...new Set([...prev, ...allFilteredStudentIds]),
+      ]);
+    }
+  };
+  const handleBulkExport = () => {
+    if (selectedStudents.length === 0) {
+      setSuccessMsg("Please select students first");
+      setTimeout(() => setSuccessMsg(""), 3000);
+      return;
+    }
 
-  const worksheet = XLSX.utils.json_to_sheet(exportData);
-
-  const workbook = XLSX.utils.book_new();
-
-  XLSX.utils.book_append_sheet(
-    workbook,
-    worksheet,
-    "Students"
-  );
-
-  XLSX.writeFile(
-    workbook,
-    "Selected_Students.xlsx"
-  );
-
-  setShowBulkActions(false);
-};
-
-useEffect(() => {
-  setCurrentPage(1);
-  setLoginPage(1);
-}, [search]);
-const handleBulkDelete = async () => {
-  if (selectedStudents.length === 0) {
-    setSuccessMsg("Please select students first");
-    setTimeout(() => setSuccessMsg(""), 3000);
-    return;
-  }
-
-  const confirmDelete = window.confirm(
-    `Delete ${selectedStudents.length} selected students?`
-  );
-
-  if (!confirmDelete) return;
-
-  try {
-    await Promise.all(
-      selectedStudents.map((id) =>
-        api.delete(`/students/${id}`)
-      )
+    const selectedData = students.filter((s) =>
+      selectedStudents.includes(s._id)
     );
 
-    setStudents((prev) =>
-      prev.filter(
-        (s) => !selectedStudents.includes(s._id)
-      )
+    const exportData = selectedData.map((s) => ({
+      "Student ID": s.personalInfo?.stdId,
+      Name: s.personalInfo?.name,
+      Class: s.personalInfo?.class,
+      Section: s.personalInfo?.section,
+      Roll: s.personalInfo?.rollNo,
+      Fees: s.personalInfo?.fees,
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      "Students"
     );
 
-    setSelectedStudents([]);
+    XLSX.writeFile(
+      workbook,
+      "Selected_Students.xlsx"
+    );
 
     setShowBulkActions(false);
+  };
 
-    setSuccessMsg(
-      "Selected students deleted successfully"
+  useEffect(() => {
+    setCurrentPage(1);
+    setLoginPage(1);
+  }, [search]);
+  const handleBulkDelete = async () => {
+    if (selectedStudents.length === 0) {
+      setSuccessMsg("Please select students first");
+      setTimeout(() => setSuccessMsg(""), 3000);
+      return;
+    }
+
+    const confirmDelete = window.confirm(
+      `Delete ${selectedStudents.length} selected students?`
     );
 
-    setTimeout(() => setSuccessMsg(""), 3000);
-  } catch (err) {
-    console.error(err);
+    if (!confirmDelete) return;
 
-    setSuccessMsg(
-      "Failed to delete selected students"
-    );
+    try {
+      await Promise.all(
+        selectedStudents.map((id) =>
+          api.delete(`/students/${id}`)
+        )
+      );
 
-    setTimeout(() => setSuccessMsg(""), 3000);
-  }
-};
+      setStudents((prev) =>
+        prev.filter(
+          (s) => !selectedStudents.includes(s._id)
+        )
+      );
+
+      setSelectedStudents([]);
+
+      setShowBulkActions(false);
+
+      setSuccessMsg(
+        "Selected students deleted successfully"
+      );
+
+      setTimeout(() => setSuccessMsg(""), 3000);
+    } catch (err) {
+      console.error(err);
+
+      setSuccessMsg(
+        "Failed to delete selected students"
+      );
+
+      setTimeout(() => setSuccessMsg(""), 3000);
+    }
+  };
 
   const getFieldValue = (label) => {
     if (!selectedStudent) return "N/A";
@@ -1045,131 +1050,131 @@ Sections:
           </div>
 
           <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 rounded-md border border-gray-100 sm:border-0">
-          <table className="w-full border text-sm min-w-[720px]">
-            <thead className="bg-gray-100">
-              <tr>
-                <th className="p-2 border w-[50px]">
-  <input
-    type="checkbox"
-    checked={
-      filteredStudents.length > 0 &&
-      filteredStudents.every((s) =>
-        s._id && selectedStudents.includes(s._id)
-      )
-    }
-    onChange={handleSelectAllStudents}
-   
-  />
-</th>
-                <th className="p-2 border">S. no.</th>
-                <th className="p-2 border">Student ID</th>
-                <th className="p-2 border">Student Name</th>
-                <th className="p-2 border">Roll num</th>
-                <th className="p-2 border">Class</th>
-                <th className="p-2 border">Section</th>
-                <th className="p-2 border">Fees</th>
-                <th className="p-2 border">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {currentStudents.map((s, idx) => (
-                <tr
-                  key={s.id}
-                  className="text-center hover:bg-gray-50"
-                >
-                  <td className="p-2 border">
-  <input
-    type="checkbox"
-    checked={selectedStudents.includes(s._id)}
-    onChange={() => handleSelectStudent(s._id)}
-   
-  />
-</td>
-                  <td className="p-2 border">
-                    {indexOfFirst + idx + 1}
-                  </td>
-                  <td className="p-2 border">
-                    {s.personalInfo.stdId}
-                  </td>
-                  <td className="p-2 border text-left">
-                    <div className="flex items-center gap-2">
-                      <ProfileAvatar
-                        name={s.personalInfo.name || "Student"}
-                        imageSrc={s.photo || ""}
-                        sizeClassName="w-8 h-8 min-w-[2rem] min-h-[2rem]"
-                        textClassName="text-xs"
-                        className="ring-2 ring-indigo-100 shrink-0"
-                      />
-                      <span>{s.personalInfo.name}</span>
-                    </div>
-                  </td>
-                  <td className="p-2 border">
-                    {s.personalInfo.rollNo}
-                  </td>
-                  <td className="p-2 border">
-                    {s.personalInfo.class}
-                  </td>
-                  <td className="p-2 border">
-                    {s.personalInfo.section}
-                  </td>
-                  <td className="p-2 border">
-                    {s.personalInfo.fees === "Paid" ? (
-                      <span className="text-green-600 font-semibold text-xs inline-flex items-center gap-1">
-                        ● Paid
-                      </span>
-                    ) : (
-                      <span className="text-red-600 font-semibold text-xs inline-flex items-center gap-1">
-                        ● Due
-                      </span>
-                    )}
-                  </td>
-                  <td className="p-2 border">
-                    <button
-                      className="text-blue-500"
-                      onClick={() => setSelectedStudent(s)}
-                      title="View"
-                    >
-                      <FiSearch />
-                    </button>
-                    {canDeleteStudent && (
-                      <button
-                        className="text-red-500 ml-2"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "Are you sure you want to delete this student?"
-                            )
-                          ) {
-                            handleDelete(s._id);
-                          }
-                        }}
-                        title="Delete"
-                      >
-                        <FiTrash2 />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {currentStudents.length === 0 && (
+            <table className="w-full border text-sm min-w-[720px]">
+              <thead className="bg-gray-100">
                 <tr>
-                  <td
-                    colSpan={9}
-                    className="p-4 text-center text-gray-500 text-sm"
-                  >
-                    No students found.
-                  </td>
+                  <th className="p-2 border w-[50px]">
+                    <input
+                      type="checkbox"
+                      checked={
+                        filteredStudents.length > 0 &&
+                        filteredStudents.every((s) =>
+                          s._id && selectedStudents.includes(s._id)
+                        )
+                      }
+                      onChange={handleSelectAllStudents}
+
+                    />
+                  </th>
+                  <th className="p-2 border">S. no.</th>
+                  <th className="p-2 border">Student ID</th>
+                  <th className="p-2 border">Student Name</th>
+                  <th className="p-2 border">Roll num</th>
+                  <th className="p-2 border">Class</th>
+                  <th className="p-2 border">Section</th>
+                  <th className="p-2 border">Fees</th>
+                  <th className="p-2 border">Action</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {currentStudents.map((s, idx) => (
+                  <tr
+                    key={s.id}
+                    className="text-center hover:bg-gray-50"
+                  >
+                    <td className="p-2 border">
+                      <input
+                        type="checkbox"
+                        checked={selectedStudents.includes(s._id)}
+                        onChange={() => handleSelectStudent(s._id)}
+
+                      />
+                    </td>
+                    <td className="p-2 border">
+                      {indexOfFirst + idx + 1}
+                    </td>
+                    <td className="p-2 border">
+                      {s.personalInfo.stdId}
+                    </td>
+                    <td className="p-2 border text-left">
+                      <div className="flex items-center gap-2">
+                        <ProfileAvatar
+                          name={s.personalInfo.name || "Student"}
+                          imageSrc={s.photo || ""}
+                          sizeClassName="w-8 h-8 min-w-[2rem] min-h-[2rem]"
+                          textClassName="text-xs"
+                          className="ring-2 ring-indigo-100 shrink-0"
+                        />
+                        <span>{s.personalInfo.name}</span>
+                      </div>
+                    </td>
+                    <td className="p-2 border">
+                      {s.personalInfo.rollNo}
+                    </td>
+                    <td className="p-2 border">
+                      {s.personalInfo.class}
+                    </td>
+                    <td className="p-2 border">
+                      {s.personalInfo.section}
+                    </td>
+                    <td className="p-2 border">
+                      {s.personalInfo.fees === "Paid" ? (
+                        <span className="text-green-600 font-semibold text-xs inline-flex items-center gap-1">
+                          ● Paid
+                        </span>
+                      ) : (
+                        <span className="text-red-600 font-semibold text-xs inline-flex items-center gap-1">
+                          ● Due
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-2 border">
+                      <button
+                        className="text-blue-500"
+                        onClick={() => setSelectedStudent(s)}
+                        title="View"
+                      >
+                        <FiSearch />
+                      </button>
+                      {canDeleteStudent && (
+                        <button
+                          className="text-red-500 ml-2"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Are you sure you want to delete this student?"
+                              )
+                            ) {
+                              handleDelete(s._id);
+                            }
+                          }}
+                          title="Delete"
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {currentStudents.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={9}
+                      className="p-4 text-center text-gray-500 text-sm"
+                    >
+                      No students found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
 
-         <Pagination
-  currentPage={currentPage}
-  totalPages={totalPages}
-  onPageChange={setCurrentPage}
-/>
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+          />
         </div>
       )}
 
@@ -1252,134 +1257,134 @@ Sections:
               </div>
             </div>
             <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 rounded-md border border-gray-100 sm:border-0">
-            <table className="w-full border text-sm min-w-[640px]">
-              <thead className="bg-gray-100">
-                <tr>
-                  <th className="p-2 border">S. no.</th>
-                  <th className="p-2 border">Student ID</th>
-                  <th className="p-2 border">Name</th>
-                  <th className="p-2 border">Class</th>
-                  <th className="p-2 border">Username</th>
-                  <th className="p-2 border">Password</th>
-                  <th className="p-2 border">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {currentLoginStudents.map((s, idx) => (
-                  <tr
-                    key={s.id || idx}
-                    className="text-center hover:bg-gray-50"
-                  >
-                    <td className="p-2 border">{loginIndexOfFirst + idx + 1}</td>
-                    <td className="p-2 border">
-                      {s.personalInfo?.stdId || "N/A"}
-                    </td>
-                    <td className="p-2 border text-left">
-                      <div className="flex items-center gap-2">
-                        <ProfileAvatar
-                          name={s.personalInfo?.name || "Student"}
-                          imageSrc={s.photo || ""}
-                          sizeClassName="w-8 h-8 min-w-[2rem] min-h-[2rem]"
-                          textClassName="text-xs"
-                          className="ring-2 ring-indigo-100 shrink-0"
-                        />
-                        <span>{s.personalInfo?.name || "N/A"}</span>
-                      </div>
-                    </td>
-                    <td className="p-2 border">
-                      {s.personalInfo?.class || "N/A"}
-                    </td>
-                    <td className="p-2 border">
-                      {s.personalInfo?.username ||
-                        s.personalInfo?.stdId ||
-                        "N/A"}
-                    </td>
-                    <td className="p-2 border">
-                      {(() => {
-                        const pwKey = String(s._id ?? s.id ?? idx);
-                        const revealed = !!visibleLoginPasswords[pwKey];
-                        return (
-                          <div className="flex items-center justify-center gap-2 flex-wrap">
-                            <span
-                              className={
-                                revealed
-                                  ? "text-gray-800 font-mono text-xs max-w-[160px] break-all text-left"
-                                  : "text-gray-500"
-                              }
-                            >
-                              {revealed
-                                ? s.personalInfo?.password || "N/A"
-                                : "••••••••"}
-                            </span>
-                            <button
-                              type="button"
-                              className="text-blue-500 hover:text-blue-700 text-xs shrink-0"
-                              onClick={() =>
-                                setVisibleLoginPasswords((prev) => ({
-                                  ...prev,
-                                  [pwKey]: !prev[pwKey],
-                                }))
-                              }
-                            >
-                              {revealed ? "Hide" : "Show"}
-                            </button>
-                          </div>
-                        );
-                      })()}
-                    </td>
-                    <td className="p-2 border">
-                      {canEditStudent && (
-                        <button
-                          type="button"
-                          className="text-blue-500"
-                          onClick={() => {
-                            setEditingPassword(s);
-                            setShowPasswordModal(true);
-                          }}
-                          title="Edit password"
-                        >
-                          <FiEdit />
-                        </button>
-                      )}
-                      {canDeleteStudent && (
-                        <button
-                          className="text-red-500 ml-2"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Are you sure you want to delete this login?"
-                              )
-                            ) {
-                              handleDelete(s._id);
-                            }
-                          }}
-                          title="Delete"
-                        >
-                          <FiTrash2 />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {currentLoginStudents.length === 0 && (
+              <table className="w-full border text-sm min-w-[640px]">
+                <thead className="bg-gray-100">
                   <tr>
-                    <td
-                      colSpan={7}
-                      className="p-4 text-center text-gray-500 text-sm"
-                    >
-                      No login data available.
-                    </td>
+                    <th className="p-2 border">S. no.</th>
+                    <th className="p-2 border">Student ID</th>
+                    <th className="p-2 border">Name</th>
+                    <th className="p-2 border">Class</th>
+                    <th className="p-2 border">Username</th>
+                    <th className="p-2 border">Password</th>
+                    <th className="p-2 border">Actions</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {currentLoginStudents.map((s, idx) => (
+                    <tr
+                      key={s.id || idx}
+                      className="text-center hover:bg-gray-50"
+                    >
+                      <td className="p-2 border">{loginIndexOfFirst + idx + 1}</td>
+                      <td className="p-2 border">
+                        {s.personalInfo?.stdId || "N/A"}
+                      </td>
+                      <td className="p-2 border text-left">
+                        <div className="flex items-center gap-2">
+                          <ProfileAvatar
+                            name={s.personalInfo?.name || "Student"}
+                            imageSrc={s.photo || ""}
+                            sizeClassName="w-8 h-8 min-w-[2rem] min-h-[2rem]"
+                            textClassName="text-xs"
+                            className="ring-2 ring-indigo-100 shrink-0"
+                          />
+                          <span>{s.personalInfo?.name || "N/A"}</span>
+                        </div>
+                      </td>
+                      <td className="p-2 border">
+                        {s.personalInfo?.class || "N/A"}
+                      </td>
+                      <td className="p-2 border">
+                        {s.personalInfo?.username ||
+                          s.personalInfo?.stdId ||
+                          "N/A"}
+                      </td>
+                      <td className="p-2 border">
+                        {(() => {
+                          const pwKey = String(s._id ?? s.id ?? idx);
+                          const revealed = !!visibleLoginPasswords[pwKey];
+                          return (
+                            <div className="flex items-center justify-center gap-2 flex-wrap">
+                              <span
+                                className={
+                                  revealed
+                                    ? "text-gray-800 font-mono text-xs max-w-[160px] break-all text-left"
+                                    : "text-gray-500"
+                                }
+                              >
+                                {revealed
+                                  ? s.personalInfo?.password || "N/A"
+                                  : "••••••••"}
+                              </span>
+                              <button
+                                type="button"
+                                className="text-blue-500 hover:text-blue-700 text-xs shrink-0"
+                                onClick={() =>
+                                  setVisibleLoginPasswords((prev) => ({
+                                    ...prev,
+                                    [pwKey]: !prev[pwKey],
+                                  }))
+                                }
+                              >
+                                {revealed ? "Hide" : "Show"}
+                              </button>
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td className="p-2 border">
+                        {canEditStudent && (
+                          <button
+                            type="button"
+                            className="text-blue-500"
+                            onClick={() => {
+                              setEditingPassword(s);
+                              setShowPasswordModal(true);
+                            }}
+                            title="Edit password"
+                          >
+                            <FiEdit />
+                          </button>
+                        )}
+                        {canDeleteStudent && (
+                          <button
+                            className="text-red-500 ml-2"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  "Are you sure you want to delete this login?"
+                                )
+                              ) {
+                                handleDelete(s._id);
+                              }
+                            }}
+                            title="Delete"
+                          >
+                            <FiTrash2 />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {currentLoginStudents.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="p-4 text-center text-gray-500 text-sm"
+                      >
+                        No login data available.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
 
-           <Pagination
-  currentPage={currentPage}
-  totalPages={totalPages}
-  onPageChange={setCurrentPage}
-/>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+            />
           </div>
         );
       })()}
@@ -1410,9 +1415,8 @@ Sections:
                 <input
                   name="name"
                   placeholder="Name"
-                  className={`border px-3 py-2 w-full rounded text-sm ${
-                    errors.name ? "border-red-500 bg-red-50" : ""
-                  }`}
+                  className={`border px-3 py-2 w-full rounded text-sm ${errors.name ? "border-red-500 bg-red-50" : ""
+                    }`}
                   onChange={(e) => {
                     const val = e.target.value;
                     if (!/^[a-zA-Z\s]*$/.test(val)) {
@@ -1511,17 +1515,16 @@ Sections:
                       !selectedClassForForm || !selectedSectionForForm
                         ? "Select Class & Section first"
                         : isRollCalculating
-                        ? "Calculating first available roll number..."
-                        : "Roll Number"
+                          ? "Calculating first available roll number..."
+                          : "Roll Number"
                     }
                     disabled={!selectedClassForForm || !selectedSectionForForm || isRollCalculating}
-                    className={`border px-3 py-2 w-full rounded text-sm ${
-                      errors.roll
-                        ? "border-red-500 bg-red-50"
-                        : formCapacityInfo?.isFull
+                    className={`border px-3 py-2 w-full rounded text-sm ${errors.roll
+                      ? "border-red-500 bg-red-50"
+                      : formCapacityInfo?.isFull
                         ? "border-red-300 bg-gray-100 cursor-not-allowed"
                         : ""
-                    }`}
+                      }`}
                     onChange={(e) => handleRollInputChange(e.target.value)}
                     required
                   />
@@ -1538,13 +1541,12 @@ Sections:
                       Capacity: {formCapacityInfo.enrolledCount}/{formCapacityInfo.capacity} students
                     </span>
                     <span
-                      className={`font-medium ${
-                        formCapacityInfo.isFull
-                          ? "text-red-600 font-semibold"
-                          : formCapacityInfo.capacity - formCapacityInfo.enrolledCount <= 5
+                      className={`font-medium ${formCapacityInfo.isFull
+                        ? "text-red-600 font-semibold"
+                        : formCapacityInfo.capacity - formCapacityInfo.enrolledCount <= 5
                           ? "text-amber-600"
                           : "text-green-600"
-                      }`}
+                        }`}
                     >
                       {formCapacityInfo.isFull
                         ? "Section Full"
@@ -1761,7 +1763,7 @@ Sections:
           </div>
         </div>
       )}
-    
+
     </div>
   );
 }
