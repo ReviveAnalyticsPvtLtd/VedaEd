@@ -515,7 +515,7 @@ const ChatWidget = () => {
       <div className={`transition-all duration-300 transform origin-bottom-right ${isOpen ? "absolute scale-0 opacity-0 pointer-events-none" : "relative scale-100 opacity-100"}`}>
         {/* Tooltip on hover */}
         {hoverMascot && (
-          <div className="absolute right-2 bottom-18 bg-indigo-950 text-white text-[11px] font-semibold px-3 py-1.5 rounded-xl shadow-xl whitespace-nowrap animate-in fade-in slide-in-from-bottom-2 duration-200 border border-indigo-900/40 select-none">
+          <div className="absolute right-0 bottom-full mb-3 z-20 bg-indigo-950 text-white text-[11px] font-semibold px-3 py-1.5 rounded-xl shadow-xl whitespace-nowrap animate-in fade-in slide-in-from-bottom-2 duration-200 border border-indigo-900/40 select-none pointer-events-none">
             ✦ Ask Veda
           </div>
         )}

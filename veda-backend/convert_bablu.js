@@ -1,6 +1,4 @@
 
-const path = require('path');
-require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 const mongoose = require('mongoose');
 const User = require('./src/models/User');
 const Student = require('./src/modules/student/studentModels');
@@ -9,11 +7,7 @@ const Role = require('./src/models/Role');
 
 async function convertToStudent(email) {
     try {
-        const dbUri = process.env.db_Connect_String || process.env.MONGODB_URI || process.env.MONGO_URI;
-        if (!dbUri) {
-            throw new Error('Missing db_Connect_String, MONGODB_URI, or MONGO_URI environment variable.');
-        }
-        await mongoose.connect(dbUri);
+        await mongoose.connect('mongodb+srv://backend_user:1234567%40Revive@cluster0.4fuvc7q.mongodb.net/veda-sms');
         console.log(`Converting ${email} to student...`);
 
         const studentRole = await Role.findOne({ name: 'student' });
