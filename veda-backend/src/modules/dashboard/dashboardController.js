@@ -8,6 +8,7 @@ const Message = require("../communication/messageModel");
 const CommunicationLog = require("../communication/communicationLogModel");
 const AdmissionApplication = require("../admission/admissionApplicationModel");
 const AdmissionEnquiry = require("../admission/admissionEnquiryModel");
+const CalendarEvent = require("../calendar/calendarModel");
 const Attendance = require("../attendence/attendenceSchema");
 const { AcademicYear, FeeTransaction } = require("../fees/feeModels");
 
@@ -241,6 +242,22 @@ exports.getAdminDashboardStats = async (req, res) => {
   }
 };
 
+const confirmedAdmissionFilter = (schoolId) => ({
+  schoolId,
+  $or: [
+    { applicationStatus: { $in: ["Approved", "approved"] } },
+    { enrolledStudentId: { $exists: true, $ne: null } },
+    { "personalInfo.fees": { $in: ["Paid", "paid"] } },
+    { "admissionFee.status": { $in: ["Paid", "paid"] } },
+  ],
+});
+
+const selectedStudentFilter = (schoolId) => ({
+  schoolId,
+  documentVerificationStatus: { $in: ["Verified", "verified"] },
+  enrolledStudentId: { $exists: false },
+});
+
 /**
  * Builds the master-stats payload for exactly one school.
  *
@@ -257,24 +274,28 @@ const computeMasterStats = async (schoolId) => {
     totalClasses,
     totalApplications,
     confirmedAdmissions,
+    selectedStudents,
     totalNotices,
     totalComplaints,
     totalMessages,
     totalLogs,
     totalEnquiries,
-    studentBreakdown
+    studentBreakdown,
+    totalEvents
   ] = await Promise.all([
     Student.countDocuments({ schoolId }),
     Staff.countDocuments({ schoolId }),
     Class.countDocuments({ schoolId }),
     AdmissionApplication.countDocuments({ schoolId }),
-    AdmissionApplication.countDocuments({ schoolId, status: "Approved" }),
+    AdmissionApplication.countDocuments(confirmedAdmissionFilter(schoolId)),
+    AdmissionApplication.countDocuments(selectedStudentFilter(schoolId)),
     Notice.countDocuments({ schoolId }),
     Complaint.countDocuments({ schoolId }),
     Message.countDocuments({ schoolId }),
     CommunicationLog.countDocuments({ schoolId }),
     AdmissionEnquiry.countDocuments({ schoolId }),
-    Student.aggregate(buildStudentBreakdownPipeline(schoolId))
+    Student.aggregate(buildStudentBreakdownPipeline(schoolId)),
+    CalendarEvent.countDocuments({ schoolId })
   ]);
 
   const genderRatio = studentBreakdown[0]?.genderRatio || [];
@@ -341,13 +362,14 @@ const computeMasterStats = async (schoolId) => {
       admission: {
         totalApplications,
         totalEnquiries,
+        selectedStudents,
         confirmedAdmissions
       },
       hr: {
         totalStaff
       },
       calendar: {
-        totalEvents: 0 // Placeholder
+        totalEvents
       },
       fees: {
         collected: feesCollected,
