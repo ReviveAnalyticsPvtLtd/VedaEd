@@ -32,6 +32,8 @@ export default function MyTimetable() {
                 subject: entry.subject?.subjectName || "Unknown",
                 room: entry.roomNo || "N/A",
                 teacher: entry.teacher?.personalInfo?.name || "Unknown",
+                className: entry.class?.name || "N/A",
+                sectionName: entry.section?.name || "N/A",
               });
             }
           });
@@ -153,6 +155,7 @@ export default function MyTimetable() {
             <p className="text-sm text-red-600">Holiday</p>
           ) : currentClass ? (
             <>
+              <p>Class: {currentClass.className} - {currentClass.sectionName}</p>
               <p>Subject: {currentClass.subject}</p>
               <p>Room: {currentClass.room}</p>
               <p>Teacher: {currentClass.teacher}</p>
@@ -170,6 +173,9 @@ const Cell = ({ data }) => (
   <div className="bg-blue-100 rounded p-1">
     <div className="font-medium flex items-center gap-1">
       <FiBookOpen /> {data.subject}
+    </div>
+    <div className="text-xs font-medium text-blue-700">
+      {data.className} - {data.sectionName}
     </div>
     <div className="text-xs">Room {data.room}</div>
     <div className="text-xs flex items-center gap-1 text-gray-600">

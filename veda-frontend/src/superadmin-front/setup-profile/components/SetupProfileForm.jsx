@@ -1,5 +1,6 @@
 import { Label, Input, Select } from "../../identity-access/components/FormField";
 import { ALL_MODULES, THEME_COLOR_PRESETS, DEFAULT_PRIMARY_THEME_COLOR } from "../constants";
+import { resolveSchoolLogoUrl } from "../../../Setup-Module/utils/schoolLogoUrl";
 
 export default function SetupProfileForm({ form, onChange, readOnly = false }) {
   const set = (field, value) => onChange({ ...form, [field]: value });
@@ -93,7 +94,7 @@ export default function SetupProfileForm({ form, onChange, readOnly = false }) {
               <div className="flex items-center gap-3">
                 {form.schoolLogo ? (
                   <img
-                    src={form.schoolLogo}
+                    src={resolveSchoolLogoUrl(form.schoolLogo)}
                     alt="School logo"
                     className="w-14 h-14 object-cover rounded-lg border border-gray-200"
                   />
@@ -112,7 +113,7 @@ export default function SetupProfileForm({ form, onChange, readOnly = false }) {
               <div className="flex items-center gap-3">
                 {form.schoolLogo ? (
                   <img
-                    src={form.schoolLogo}
+                    src={resolveSchoolLogoUrl(form.schoolLogo)}
                     alt="School logo"
                     className="w-14 h-14 object-cover rounded-lg border border-gray-200"
                   />

@@ -6,6 +6,7 @@ export function resolveSchoolLogoUrl(path) {
   const cleaned = path.trim();
   if (!cleaned) return "";
   if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  if (cleaned.startsWith("data:")) return cleaned;
   if (cleaned.startsWith("blob:")) return cleaned;
   if (cleaned.startsWith("/uploads/")) {
     return `${config.SERVER_URL}${cleaned}`;
