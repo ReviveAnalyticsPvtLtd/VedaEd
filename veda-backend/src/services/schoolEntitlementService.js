@@ -18,6 +18,7 @@ const CANONICAL_MODULES = [
   "transport",
   "admission",
   "receptionist",
+  "compliance",
 ];
 
 // Modules configurable during onboarding Step 5 (enabledModules)
@@ -71,6 +72,7 @@ const MODULE_ALIASES = {
   fleet: "transport",
   admission: "admission",
   receptionist: "receptionist",
+  compliance: "compliance",
 };
 
 // Role-level baseline module visibility (effective access requires BOTH school entitlement AND role permission).
