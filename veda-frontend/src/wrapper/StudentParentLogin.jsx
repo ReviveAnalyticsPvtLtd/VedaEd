@@ -18,15 +18,12 @@ const STUDENT_PARENT_BRAND_HIGHLIGHTS = [
 export default function StudentParentLogin() {
   return (
     <PortalLogin
-      heading="Welcome Back"
-      subtitle="Login to your dashboard"
+      heading="Student & Parent Login"
+      subtitle="For students and parents to access their school dashboard"
       brandDescription="Stay connected with classes, attendance, schedules, assignments, and school updates in one place."
       brandHighlights={STUDENT_PARENT_BRAND_HIGHLIGHTS}
       roleOptions={STUDENT_PARENT_ROLES}
       showCreateAndFrontLinks={false}
-      switchPrompt="Are you an Admin or Staff member?"
-      switchLinkText="Go to Admin Login"
-      switchTo="/login"
     />
   );
 }
