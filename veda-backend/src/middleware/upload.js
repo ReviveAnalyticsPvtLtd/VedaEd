@@ -42,6 +42,8 @@ const ALLOWED_MIME_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ]);
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     console.log("Upload destination:", uploadsDir);
@@ -59,7 +61,7 @@ const storage = multer.diskStorage({
 const upload = multer({ 
   storage,
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10MB limit
+    fileSize: MAX_UPLOAD_BYTES, // 10MB limit
   },
   fileFilter: function (req, file, cb) {
     console.log("File filter - Original name:", file.originalname);
@@ -93,4 +95,13 @@ const uploadSingle = (fieldName) => (req, res, next) => {
   });
 };
 
-module.exports = { upload, uploadSingle, uploadsDir };
+// Exported so feature modules (e.g. Compliance) can reuse the exact same
+// allowlist and size limit while storing files outside the public directory.
+module.exports = {
+  upload,
+  uploadSingle,
+  uploadsDir,
+  ALLOWED_EXTENSIONS,
+  ALLOWED_MIME_TYPES,
+  MAX_UPLOAD_BYTES,
+};

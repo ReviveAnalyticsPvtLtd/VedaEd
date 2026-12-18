@@ -27,6 +27,7 @@ export const MODULE_KEY_MAP = {
   "notices": "communication",
   "logs": "communication",
   "complaints": "communication",
+  "compliance": "compliance",
   "admin calendar": "calendar",
   "calendar": "calendar",
   "admin fees": "fees",

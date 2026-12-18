@@ -44,6 +44,19 @@ export const PLATFORM_MODULES = [
       },
     ],
   },
+  {
+    key: "compliance",
+    name: "Compliance",
+    icon: "FiClipboard",
+    base: "/superadmin/compliance",
+    platformOnly: true,
+    subs: [
+      {
+        label: "Compliance Rules",
+        path: "/superadmin/compliance",
+      },
+    ],
+  },
 ];
 
 /**
@@ -364,6 +377,21 @@ export const OPERATIONAL_MODULES = [
     ],
   },
   {
+    key: "compliance",
+    name: "Compliance",
+    adminName: "Compliance",
+    icon: "FiClipboard",
+    adminOnly: true,
+    alwaysVisible: true,
+    adminBase: "/admin-front/compliance",
+    subs: [
+      {
+        label: "Compliance",
+        adminPath: "/admin-front/compliance",
+      },
+    ],
+  },
+  {
     key: "integrations",
     name: "Integrations",
     adminName: "App Marketplace",
@@ -408,7 +436,9 @@ export function getSidebarModules(role, canViewModule) {
   }
 
   // Admin role: operational modules filtered by canViewModule()
-  return OPERATIONAL_MODULES.filter((mod) => canViewModule(mod.adminName || mod.name)).map((mod) => ({
+  return OPERATIONAL_MODULES.filter(
+    (mod) => mod.alwaysVisible || canViewModule(mod.adminName || mod.name)
+  ).map((mod) => ({
     key: mod.key,
     name: mod.adminName || mod.name,
     icon: mod.icon,

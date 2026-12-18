@@ -1,0 +1,9 @@
+export const LABEL_CLASS = "mb-[6px] block text-[12px] font-semibold text-[#384152]";
+export const BTN_SM = "h-[30px] px-[10px] text-[12px]";
+export const FIELD_CLASS = "min-w-[170px] max-[700px]:min-w-full";
+export const FIELD_GROW_CLASS = "min-w-[220px] flex-1 max-[700px]:min-w-full";
+export const CARD_HEAD_CLASS ="flex items-center justify-between gap-3 border-b border-[#edf0f4] px-[14px] py-3";
+export const TABLE_CLASS = "w-full min-w-[920px] border-collapse";
+export const ROW_CLASS = "hover:bg-[#fbfbfd]";
+export const EMPTY_CLASS = "px-[14px] py-9 text-center text-[#667085]";
+export const MUTED_SMALL_CLASS = "text-[12px] text-[#667085]";
