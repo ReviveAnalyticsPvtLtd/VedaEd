@@ -204,14 +204,6 @@ export default function PortalLogin({
         <div className="mt-12 text-sm text-indigo-200">
           © {new Date().getFullYear()} VedaSchool
         </div>
-
-        <Link
-          to="/vendor"
-          className="mt-7 inline-flex w-fit items-center gap-2 text-base font-semibold text-white underline underline-offset-4 transition-opacity duration-150 hover:text-indigo-100"
-        >
-          VedaAdmin
-          <FiExternalLink className="text-[14px]" aria-hidden="true" />
-        </Link>
       </div>
 
       {/* ================= RIGHT LOGIN ================= */}
@@ -434,15 +426,17 @@ export default function PortalLogin({
           </div>
 
           {/* ---- PORTAL NAVIGATION LINK ---- */}
-          <div className="mt-6 pt-5 border-t border-gray-100 text-center text-xs sm:text-sm text-gray-600">
-            <span>{switchPrompt} </span>
-            <Link
-              to={switchTo}
-              className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
-            >
-              {switchLinkText}
-            </Link>
-          </div>
+          {switchPrompt && switchTo ? (
+            <div className="mt-6 pt-5 border-t border-gray-100 text-center text-xs sm:text-sm text-gray-600">
+              <span>{switchPrompt} </span>
+              <Link
+                to={switchTo}
+                className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
+              >
+                {switchLinkText}
+              </Link>
+            </div>
+          ) : null}
         </form>
       </div>
     </div>

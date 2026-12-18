@@ -29,15 +29,12 @@ const ADMIN_BRAND_HIGHLIGHTS = [
 export default function Login() {
   return (
     <PortalLogin
-      heading="Welcome Back"
-      subtitle="Login to your dashboard"
+      heading="Admin & Staff Login"
+      subtitle="For school admins, staff, teachers, and other team members"
       brandDescription="A complete digital ecosystem for modern schools — administration, academics, communication & growth."
       brandHighlights={ADMIN_BRAND_HIGHLIGHTS}
       roleOptions={ADMIN_ROLES}
       showCreateAndFrontLinks={true}
-      switchPrompt="Are you a Student or Parent?"
-      switchLinkText="Go to Student & Parent Login"
-      switchTo="/student-parent-login"
     />
   );
 }
