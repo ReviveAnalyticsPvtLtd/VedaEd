@@ -9,6 +9,7 @@ const breadcrumbLabels = {
   parent: "Parent",
   superadmin: "Super Admin",
   "superadmin-front": "Super Admin",
+  sis: "SIS",
   "setup-profile": "Setup Profile",
 
   students: "Students",
@@ -82,11 +83,19 @@ const routeRootCrumbs = {
 
 const routeRedirects = {
   "/admin/student-profile": "/admin/students",
+  "/superadmin": "/superadmin-front/dashboard",
   "/superadmin/student-profile": "/superadmin/students",
+  "/superadmin/sis/student-profile": "/superadmin/sis/students",
+  "/superadmin/sis/staff-profile": "/superadmin/sis/staff",
+  "/superadmin/sis/parent-profile": "/superadmin/sis/parents",
   "/admission/final-student-profile": "/admission/final-student-list",
   "/admin/classes-schedules/class-detail": "/admin/classes-schedules/classes",
   "/superadmin/sis/classes-schedules/class-detail":
     "/superadmin/sis/classes-schedules/classes",
+  "/superadmin/sis/classes-schedules/class-timetable":
+    "/superadmin/sis/classes-schedules/classes",
+  "/superadmin/sis/classes-schedules/teacher-timetable":
+    "/superadmin/sis/classes-schedules/timetable",
 };
 
 const isMongoObjectId = (str) => /^[0-9a-fA-F]{24}$/.test(String(str || "").trim());
