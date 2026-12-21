@@ -36,8 +36,10 @@ const interviewRoutes = require("./modules/admission/interviewRoutes");
 const chatbotRoutes = require("./modules/chatbot/chatbotRoutes");
 const superadminLandingRoutes = require("./modules/superadminLanding/superadminLandingRoutes");
 const superadminIdentityRoutes = require("./modules/superadminIdentity/superadminIdentityRoutes");
+const superAdminComplianceRoutes = require("./modules/superadminCompliance/superAdminComplianceRoutes");
 
 const hrRecruitmentRoutes = require("./modules/hrRecruitment/hrRecruitmentRoutes");
+const complianceRoutes = require("./modules/compliance/complianceRoutes");
 
 // Middlewares
 // 
@@ -103,7 +105,9 @@ app.use("/api/admission/interview", interviewRoutes);
 app.use("/api/chatbot", chatbotRoutes);
 app.use("/api/superadmin-landing", superadminLandingRoutes);
 app.use("/api/superadmin/identity", superadminIdentityRoutes);
+app.use("/api/superadmin/compliance", superAdminComplianceRoutes);
 app.use("/api/hr-recruitment", hrRecruitmentRoutes);
+app.use("/api/compliance", complianceRoutes);
 
 app.use("/api/discipline", require("./modules/discipline/disciplineRoutes"));
 app.use("/api/activities", require("./modules/activity/activityRoutes"));
@@ -133,11 +137,12 @@ app.use("/api/fines", require("./modules/fees/feeRoutes").fineRouter);
 app.use("/api/user-settings", require("./modules/userSettings/userSettingsRoutes"));
 app.use("/api/curriculum", require("./modules/curriculum/curriculumRoutes"));
 app.use("/api/integrations", require("./modules/integrations/integrationRoutes"));
+
+
 app.use("/api/webhooks", (req, res, next) => {
   req.url = `/webhooks${req.url}`;
   require("./modules/integrations/integrationRoutes")(req, res, next);
 });
-
 
 
 // 404 Handler

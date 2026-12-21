@@ -8,6 +8,7 @@ const breadcrumbLabels = {
   student: "Student",
   parent: "Parent",
   superadmin: "Super Admin",
+  "admin-front": "Admin",
   "superadmin-front": "Super Admin",
   "setup-profile": "Setup Profile",
 
@@ -75,6 +76,15 @@ const breadcrumbLabels = {
   drafts: "Draft Announcements",
   messages: "Messages",
   complaints: "Complaints",
+
+  compliance: "Compliance",
+  "compliance-rules": "Compliance Rules",
+  rules: "Compliance Rules",
+  templates: "Templates",
+  requirements: "Requirements",
+  documents: "Documents",
+  inspections: "Inspections",
+  renewals: "Renewals",
 };
 const routeRootCrumbs = {
   "teacher-communication": { label: "Teacher", to: "/teacher" },
@@ -87,6 +97,9 @@ const routeRedirects = {
   "/admin/classes-schedules/class-detail": "/admin/classes-schedules/classes",
   "/superadmin/sis/classes-schedules/class-detail":
     "/superadmin/sis/classes-schedules/classes",
+  "/superadmin": "/superadmin-front/dashboard",
+  "/superadmin-front": "/superadmin-front/dashboard",
+  "/admin/compliance": "/admin-front/compliance",
 };
 
 const isMongoObjectId = (str) => /^[0-9a-fA-F]{24}$/.test(String(str || "").trim());
@@ -104,7 +117,7 @@ function getStandardLabel(segment) {
   );
 }
 
-export function Breadcrumbs() {
+export function Breadcrumbs({ items, className = "" } = {}) {
   const location = useLocation();
   const [dynamicLabels, setDynamicLabels] = useState({});
 
@@ -317,8 +330,35 @@ export function Breadcrumbs() {
 
   const rootCrumb = routeRootCrumbs[pathSegments[0]];
 
+  if (items && Array.isArray(items) && items.length > 0) {
+    return (
+      <div className={`mb-4 flex items-center gap-2 text-sm ${className}`.trim()}>
+        {items.map((item, index) => {
+          const isLast = index === items.length - 1;
+          return (
+            <div key={item.to || item.label || index} className="flex items-center gap-2">
+              <span className="text-gray-400">/</span>
+              {isLast || !item.to ? (
+                <span className="font-medium text-gray-800">
+                  {item.label}
+                </span>
+              ) : (
+                <Link
+                  to={item.to}
+                  className="text-gray-500 hover:text-blue-600 transition"
+                >
+                  {item.label}
+                </Link>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
-    <div className="mb-4 flex items-center gap-2 text-sm">
+    <div className={`mb-4 flex items-center gap-2 text-sm ${className}`.trim()}>
       {rootCrumb && (
         <div className="flex items-center gap-2">
           <span className="text-gray-400">/</span>
