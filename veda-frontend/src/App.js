@@ -479,6 +479,10 @@ import AdminFeedback from "./admin-front/AdminFeedback";
 
 import AdminSettingsSidebar from "./admin-front/AdminSettingsSidebar";
 import AdminSettingsDashboardLayout from "./admin-front/AdminSettingsDashboardLayout";
+import {
+  AdminCompliance as CompliancePage,
+  SuperAdminCompliance as SuperAdminCompliancePage,
+} from "./modules/compliance";
 
 
 import ParentProfileSettingsDashboardLayout from "./ParentProfileSettings/ParentProfileSettingsDashboardLayout";
@@ -628,9 +632,14 @@ function App() {
         <Route path="/oauth/callback" element={<OAuthCallbackHandler />} />
         <Route path="/admin/integrations" element={<IntegrationsHub />} />
         <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
+          <Route
+            path="/admin/compliance"
+            element={<Navigate to="/admin-front/compliance" replace />}
+          />
           <Route path="/admin-front" element={<AdminShellLayout />}>
             <Route index element={<AdminMainDashboard />} />
             <Route path="integrations" element={<IntegrationsHub />} />
+            <Route path="compliance" element={<CompliancePage />} />
             <Route path="account" element={<Navigate to="/admin-front/settings/account" replace />} />
          
              {/* SETTINGS MODULE */}
@@ -711,6 +720,9 @@ function App() {
           <Route path="identity-access/admins/:id/invite-preview" element={<IdentityAccessInvitePreview />} />
           <Route path="identity-access/admins/:id/edit" element={<IdentityAccessEditAdmin />} />
           <Route path="identity-access/admins/:id" element={<IdentityAccessViewAdmin />} />
+        </Route>
+        <Route path="/superadmin/compliance" element={<SuperAdminShellLayout />}>
+          <Route index element={<SuperAdminCompliancePage />} />
         </Route>
       </Route>
       </Route>

@@ -14,4 +14,5 @@ export * from "./calendar";
 export * from "./settings";
 export * from "./receptionist";
 export * from "./integrations";
+export * from "./compliance";
 
