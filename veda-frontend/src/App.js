@@ -208,6 +208,7 @@ import AdmissionEnquiryPage from "./AdmissionEnquiryPage";
 /* ================= WRAPPER ================= */
 import Login from "./wrapper/Login";
 import StudentParentLogin from "./wrapper/StudentParentLogin";
+import PortalSelection from "./wrapper/PortalSelection";
 import AdminShellLayout from "./wrapper/AdminShellLayout";
 import AdminMainDashboard from "./wrapper/AdminMainDashboard";
 import StaffFrontPage from "./wrapper/StaffFrontPage";
@@ -580,7 +581,7 @@ function App() {
         <Route path="/question4" element={<Question4 />} />
         <Route path="/question5" element={<Question5 />} />
         <Route path="/payout" element={<Payout />} />
-        <Route path="/" element={<Login />} />
+        <Route path="/" element={<PortalSelection />} />
         <Route path="/login" element={<Login />} />
         <Route path="/student-parent-login" element={<StudentParentLogin />} />
         <Route path="/accept-invitation" element={<AcceptInvitation />} />
